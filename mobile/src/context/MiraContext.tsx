@@ -13,6 +13,7 @@ interface MiraContextValue {
   activeSpaceId: string | null;
   activeChallenge: SpaceChallenge | null;
   loading: boolean;
+  spacesLoading: boolean;
   setActiveSpaceId: (spaceId: string) => void;
   refreshSpaces: () => Promise<void>;
   refreshActiveChallenge: (spaceId?: string) => Promise<void>;
@@ -42,6 +43,7 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
   const [activeSpaceId, setActiveSpaceIdState] = useState<string | null>(null);
   const [activeChallenge, setActiveChallenge] = useState<SpaceChallenge | null>(null);
   const [loading, setLoading] = useState(true);
+  const [spacesLoading, setSpacesLoading] = useState(false);
 
   const loadProfile = useCallback(async (userId: string) => {
     const { data } = await supabase
@@ -61,46 +63,51 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const { data: spacesRows, error } = await supabase
-      .from('spaces')
-      .select(
+    setSpacesLoading(true);
+    try {
+      const { data: spacesRows, error } = await supabase
+        .from('spaces')
+        .select(
+          `
+          id, name, invite_code, max_members, created_by, created_at,
+          space_members (
+            space_id, user_id, role, muted, joined_at,
+            profile:profiles ( id, display_name, avatar_url, expo_push_token )
+          )
         `
-        id, name, invite_code, max_members, created_by, created_at,
-        space_members (
-          space_id, user_id, role, muted, joined_at,
-          profile:profiles ( id, display_name, avatar_url, expo_push_token )
         )
-      `
-      )
-      .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false });
 
-    if (error) {
-      console.warn('[spaces] Error cargando espacios:', error.message);
-      return;
+      if (error) {
+        console.warn('[spaces] Error cargando espacios:', error.message);
+        return;
+      }
+
+      const formatted: Space[] = (spacesRows ?? []).map((row) => ({
+        id: row.id,
+        name: row.name,
+        invite_code: row.invite_code,
+        max_members: row.max_members,
+        created_by: row.created_by,
+        created_at: row.created_at,
+        members: (row.space_members ?? []).map((m) => ({
+          space_id: m.space_id,
+          user_id: m.user_id,
+          role: m.role as 'owner' | 'member',
+          muted: m.muted,
+          joined_at: m.joined_at,
+          profile: Array.isArray(m.profile) ? m.profile[0] : (m.profile as Profile | undefined),
+        })),
+      }));
+
+      setSpaces(formatted);
+      setActiveSpaceIdState((prev) => {
+        if (prev && formatted.some((s) => s.id === prev)) return prev;
+        return formatted[0]?.id ?? null;
+      });
+    } finally {
+      setSpacesLoading(false);
     }
-
-    const formatted: Space[] = (spacesRows ?? []).map((row) => ({
-      id: row.id,
-      name: row.name,
-      invite_code: row.invite_code,
-      max_members: row.max_members,
-      created_by: row.created_by,
-      created_at: row.created_at,
-      members: (row.space_members ?? []).map((m) => ({
-        space_id: m.space_id,
-        user_id: m.user_id,
-        role: m.role as 'owner' | 'member',
-        muted: m.muted,
-        joined_at: m.joined_at,
-        profile: Array.isArray(m.profile) ? m.profile[0] : (m.profile as Profile | undefined),
-      })),
-    }));
-
-    setSpaces(formatted);
-    setActiveSpaceIdState((prev) => {
-      if (prev && formatted.some((s) => s.id === prev)) return prev;
-      return formatted[0]?.id ?? null;
-    });
   }, []);
 
   const refreshActiveChallenge = useCallback(
@@ -293,6 +300,7 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
         activeSpaceId,
         activeChallenge,
         loading,
+        spacesLoading,
         setActiveSpaceId,
         refreshSpaces,
         refreshActiveChallenge,

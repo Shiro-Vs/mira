@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
   ScrollView,
   StyleSheet,
@@ -12,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAudioPlayer } from 'expo-audio';
 import { SpaceSelector } from '../../src/components/SpaceSelector';
+import { Skeleton } from '../../src/components/Skeleton';
 import { useMira } from '../../src/context/MiraContext';
 import { useTheme } from '../../src/context/ThemeContext';
 import type { MiraTheme } from '../../src/constants/theme';
@@ -181,7 +181,13 @@ export default function CalendarScreen() {
         </View>
 
         {loading ? (
-          <ActivityIndicator color={theme.colors.accent} style={{ marginVertical: 28 }} />
+          <View style={styles.grid}>
+            {Array.from({ length: 35 }).map((_, i) => (
+              <View key={`sk-${i}`} style={styles.dayCell}>
+                <Skeleton width="100%" height={42} borderRadius={10} />
+              </View>
+            ))}
+          </View>
         ) : (
           <View style={styles.grid}>
             {calendarCells.map((cell) => {
