@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { supabase } from './supabase';
 
 const BACKEND_URL = (process.env.EXPO_PUBLIC_BACKEND_URL ?? 'http://localhost:4000').replace(/\/$/, '');
@@ -26,25 +27,9 @@ interface SignedUploadResponse {
 }
 
 async function uriToDataUri(localUri: string, fallbackMime: string): Promise<string> {
-  const response = await fetch(localUri);
-  const blob = await response.blob();
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      if (!result) {
-        reject(new Error('No se pudo leer el archivo local'));
-        return;
-      }
-      // Si viene con application/octet-stream, reemplazar por el mime correcto
-      const fixed = result.startsWith('data:application/octet-stream')
-        ? result.replace('data:application/octet-stream', `data:${fallbackMime}`)
-        : result;
-      resolve(fixed);
-    };
-    reader.onerror = () => reject(new Error('Error leyendo el archivo local'));
-    reader.readAsDataURL(blob);
-  });
+  const file = new File(localUri);
+  const base64 = await file.base64();
+  return `data:${fallbackMime};base64,${base64}`;
 }
 
 export async function uploadMediaToCloudinary(

@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useAudioPlayer } from 'expo-audio';
+import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { SpaceSelector } from '../../src/components/SpaceSelector';
 import { Skeleton } from '../../src/components/Skeleton';
 import { useMira } from '../../src/context/MiraContext';
@@ -52,16 +52,15 @@ function VoicePlayerButton({
   iconColor: string;
 }) {
   const player = useAudioPlayer(uri);
-  const [playing, setPlaying] = useState(false);
+  const status = useAudioPlayerStatus(player);
+  const playing = Boolean(status.playing);
 
   const toggle = () => {
     if (playing) {
       player.pause();
-      setPlaying(false);
     } else {
       player.seekTo(0);
       player.play();
-      setPlaying(true);
     }
   };
 
@@ -77,7 +76,7 @@ export default function CalendarScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
-  const { spaces, activeSpace, activeSpaceId, setActiveSpaceId } = useMira();
+  const { spaces, activeSpace, activeSpaceId, momentsVersion, setActiveSpaceId } = useMira();
   const activeSpaceColor = getSpaceColorHex(activeSpace?.color);
   const todayKey = useMemo(() => getTodayKey(), []);
 
@@ -172,6 +171,14 @@ export default function CalendarScreen() {
   useEffect(() => {
     fetchMonthMoments();
   }, [fetchMonthMoments]);
+
+  // Refresca el mes automáticamente cuando envías un Mira nuevo desde Cámara
+  useEffect(() => {
+    if (momentsVersion > 0) {
+      monthCacheRef.current = {};
+      fetchMonthMoments(true);
+    }
+  }, [momentsVersion, fetchMonthMoments]);
 
   const filteredMoments = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -541,7 +548,10 @@ export default function CalendarScreen() {
 
                   {m.ai_status === 'done' && (m.ai_description || m.ai_transcript) ? (
                     <View style={styles.aiBox}>
-                      <Text style={styles.aiLabel}>✨ Gemini</Text>
+                      <View style={styles.aiLabelRow}>
+                        <Ionicons name="sparkles" size={13} color={theme.colors.secondary} />
+                        <Text style={styles.aiLabel}>Gemini</Text>
+                      </View>
                       {m.ai_description ? (
                         <Text style={styles.aiText}>{m.ai_description}</Text>
                       ) : null}
@@ -559,9 +569,10 @@ export default function CalendarScreen() {
                       ) : null}
                     </View>
                   ) : m.ai_status === 'pending' || m.ai_status === 'processing' ? (
-                    <Text style={styles.aiPending}>
-                      ✨ Analizando recuerdo en el próximo lote...
-                    </Text>
+                    <View style={styles.aiLabelRow}>
+                      <Ionicons name="sparkles-outline" size={13} color={theme.colors.textMuted} />
+                      <Text style={styles.aiPending}>Analizando recuerdo en el próximo lote...</Text>
+                    </View>
                   ) : null}
                 </View>
               );
@@ -781,6 +792,7 @@ const createStyles = (theme: MiraTheme) =>
       padding: 12,
       gap: 6,
     },
+    aiLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
     aiLabel: { color: theme.colors.secondary, fontSize: 12, fontFamily: theme.fonts.bold },
     aiText: { color: theme.colors.text, fontSize: 13, fontFamily: theme.fonts.regular, lineHeight: 19 },
     aiTranscript: {

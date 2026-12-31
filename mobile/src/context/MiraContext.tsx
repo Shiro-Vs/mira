@@ -14,6 +14,8 @@ interface MiraContextValue {
   activeChallenge: SpaceChallenge | null;
   loading: boolean;
   spacesLoading: boolean;
+  momentsVersion: number;
+  notifyMomentCreated: () => void;
   setActiveSpaceId: (spaceId: string) => void;
   refreshSpaces: () => Promise<void>;
   refreshActiveChallenge: (spaceId?: string) => Promise<void>;
@@ -54,6 +56,11 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
   >({});
   const [loading, setLoading] = useState(true);
   const [spacesLoading, setSpacesLoading] = useState(false);
+  const [momentsVersion, setMomentsVersion] = useState(0);
+
+  const notifyMomentCreated = useCallback(() => {
+    setMomentsVersion((v) => v + 1);
+  }, []);
 
   const loadProfile = useCallback(async (userId: string) => {
     const { data } = await supabase
@@ -442,6 +449,8 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
         activeChallenge,
         loading,
         spacesLoading,
+        momentsVersion,
+        notifyMomentCreated,
         setActiveSpaceId,
         refreshSpaces,
         refreshActiveChallenge,

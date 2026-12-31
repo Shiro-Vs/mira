@@ -70,6 +70,7 @@ export default function CameraScreen() {
     activeChallenge,
     setActiveSpaceId,
     refreshActiveChallenge,
+    notifyMomentCreated,
   } = useMira();
 
   const [permission, requestPermission] = useCameraPermissions();
@@ -310,6 +311,7 @@ export default function CameraScreen() {
       if (linkChallenge) {
         refreshActiveChallenge(activeSpace.id);
       }
+      notifyMomentCreated();
 
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       handleReset();

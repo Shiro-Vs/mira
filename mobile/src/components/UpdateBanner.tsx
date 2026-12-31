@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../context/ThemeContext';
 import type { MiraTheme } from '../constants/theme';
 
 export function UpdateBanner() {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -40,8 +43,9 @@ export function UpdateBanner() {
   };
 
   return (
-    <View style={styles.banner}>
-      <Text style={styles.text}>Nueva actualización de Mira lista ✨</Text>
+    <View style={[styles.banner, { paddingTop: Math.max(insets.top, 8) + 8 }]}>
+      <Ionicons name="sparkles" size={16} color={theme.colors.highlight} />
+      <Text style={styles.text}>Nueva actualización de Mira lista</Text>
       <TouchableOpacity style={styles.btn} onPress={handleApplyUpdate} disabled={updating}>
         {updating ? (
           <ActivityIndicator size="small" color={theme.colors.onAccent} />

@@ -82,6 +82,8 @@ export default function AuthScreen() {
 
   const fadeIn = useRef(new Animated.Value(0)).current;
   const slideUp = useRef(new Animated.Value(16)).current;
+  const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
     Animated.parallel([
@@ -278,6 +280,7 @@ export default function AuthScreen() {
                       onChangeText={setDisplayName}
                       autoCapitalize="words"
                       returnKeyType="next"
+                      onSubmitEditing={() => emailRef.current?.focus()}
                     />
                   </View>
                 )}
@@ -285,6 +288,7 @@ export default function AuthScreen() {
                 <View style={styles.inputRow}>
                   <Ionicons name="mail-outline" size={18} color={theme.colors.textMuted} />
                   <TextInput
+                    ref={emailRef}
                     style={styles.input}
                     placeholder="Correo electrónico"
                     placeholderTextColor={theme.colors.textMuted}
@@ -293,12 +297,14 @@ export default function AuthScreen() {
                     autoCapitalize="none"
                     keyboardType="email-address"
                     returnKeyType="next"
+                    onSubmitEditing={() => passwordRef.current?.focus()}
                   />
                 </View>
 
                 <View style={styles.inputRow}>
                   <Ionicons name="lock-closed-outline" size={18} color={theme.colors.textMuted} />
                   <TextInput
+                    ref={passwordRef}
                     style={styles.input}
                     placeholder="Contraseña"
                     placeholderTextColor={theme.colors.textMuted}
