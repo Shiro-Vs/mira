@@ -67,7 +67,8 @@
             "backgroundColor": "#141110"
           }
         }
-      ]
+      ],
+      "@react-native-google-signin/google-signin"
     ],
     "runtimeVersion": {
       "policy": "appVersion"

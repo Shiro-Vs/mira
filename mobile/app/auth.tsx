@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
+import Constants from 'expo-constants';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Path } from 'react-native-svg';
 import { supabase, isSupabaseConfigured } from '../src/lib/supabase';
@@ -155,12 +156,43 @@ export default function AuthScreen() {
 
     setGoogleLoading(true);
     try {
+      const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+      const isExpoGo = Constants.appOwnership === 'expo';
+
+      // En el APK compilado: usa la ventana nativa de selección de cuenta de Google (sin salir de la app)
+      if (!isExpoGo && webClientId) {
+        const { GoogleSignin, isSuccessResponse } = await import(
+          '@react-native-google-signin/google-signin'
+        );
+        GoogleSignin.configure({ webClientId });
+        await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+        const response = await GoogleSignin.signIn();
+
+        if (!isSuccessResponse(response)) {
+          return;
+        }
+
+        const idToken = response.data.idToken;
+        if (!idToken) {
+          throw new Error('Google no devolvió un idToken válido.');
+        }
+
+        const { error: idTokenError } = await supabase.auth.signInWithIdToken({
+          provider: 'google',
+          token: idToken,
+        });
+        if (idTokenError) throw idTokenError;
+        return;
+      }
+
+      // Fallback en Expo Go (donde los módulos nativos propios no están compilados)
       const redirectTo = Linking.createURL('auth/callback');
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
           redirectTo,
           skipBrowserRedirect: true,
+          queryParams: { prompt: 'select_account' },
         },
       });
 
@@ -187,7 +219,7 @@ export default function AuthScreen() {
       const msg =
         err instanceof Error
           ? err.message
-          : 'No se pudo iniciar sesión con Google. Verifica que Google esté activado en Supabase.';
+          : 'No se pudo iniciar sesión con Google. Verifica tu configuración de Google en Supabase.';
       Alert.alert('Google Sign-In', msg);
     } finally {
       setGoogleLoading(false);
