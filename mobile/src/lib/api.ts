@@ -25,6 +25,28 @@ interface SignedUploadResponse {
   uploadUrl: string;
 }
 
+async function uriToDataUri(localUri: string, fallbackMime: string): Promise<string> {
+  const response = await fetch(localUri);
+  const blob = await response.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      if (!result) {
+        reject(new Error('No se pudo leer el archivo local'));
+        return;
+      }
+      // Si viene con application/octet-stream, reemplazar por el mime correcto
+      const fixed = result.startsWith('data:application/octet-stream')
+        ? result.replace('data:application/octet-stream', `data:${fallbackMime}`)
+        : result;
+      resolve(fixed);
+    };
+    reader.onerror = () => reject(new Error('Error leyendo el archivo local'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export async function uploadMediaToCloudinary(
   localUri: string,
   resourceType: 'image' | 'video' = 'image'
@@ -45,32 +67,30 @@ export async function uploadMediaToCloudinary(
     } catch {
       // ignore non-json error
     }
-    throw new Error(`Backend (${signRes.status})${detail || ': intenta de nuevo en unos segundos'}`);
+    const msg = `Backend (${signRes.status})${detail || ': intenta de nuevo en unos segundos'}`;
+    console.error('[upload/sign]', msg);
+    throw new Error(msg);
   }
 
   const signed = (await signRes.json()) as SignedUploadResponse;
-  const formData = new FormData();
-
-  const filename = resourceType === 'video' ? `voice-${Date.now()}.m4a` : `mira-${Date.now()}.jpg`;
-  const mimeType = resourceType === 'video' ? 'audio/m4a' : 'image/jpeg';
-
-  formData.append('file', {
-    uri: localUri,
-    name: filename,
-    type: mimeType,
-  } as unknown as Blob);
-  formData.append('api_key', signed.apiKey);
-  formData.append('timestamp', String(signed.timestamp));
-  formData.append('signature', signed.signature);
-  formData.append('folder', signed.folder);
+  const fallbackMime = resourceType === 'video' ? 'audio/m4a' : 'image/jpeg';
+  const dataUri = await uriToDataUri(localUri, fallbackMime);
 
   const uploadRes = await fetch(signed.uploadUrl, {
     method: 'POST',
-    body: formData,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      file: dataUri,
+      api_key: signed.apiKey,
+      timestamp: signed.timestamp,
+      signature: signed.signature,
+      folder: signed.folder,
+    }),
   });
 
   if (!uploadRes.ok) {
     const errText = await uploadRes.text().catch(() => '');
+    console.error('[upload/cloudinary]', uploadRes.status, errText);
     throw new Error(`Error subiendo a Cloudinary (${uploadRes.status}): ${errText.slice(0, 120)}`);
   }
 
