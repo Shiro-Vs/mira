@@ -18,6 +18,7 @@ interface MiraContextValue {
   refreshActiveChallenge: (spaceId?: string) => Promise<void>;
   createSpace: (name: string, maxMembers?: number) => Promise<Space>;
   joinSpaceByCode: (code: string) => Promise<Space>;
+  createSpaceChallenge: (spaceId: string, title: string, description?: string, emoji?: string) => Promise<void>;
   sendNudge: (spaceId: string, message?: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -113,15 +114,30 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
       const weekStart = getWeekStartIso();
       const { data: sc } = await supabase
         .from('space_challenges')
-        .select('id, space_id, week_start, challenge:challenges(id, title, description, emoji)')
+        .select(
+          `
+          id, space_id, week_start, title, description, emoji,
+          creator:profiles!space_challenges_created_by_fkey ( display_name ),
+          challenge:challenges ( id, title, description, emoji )
+        `
+        )
         .eq('space_id', spaceId)
         .eq('week_start', weekStart)
         .maybeSingle();
 
-      if (!sc || !sc.challenge) {
+      if (!sc) {
         setActiveChallenge(null);
         return;
       }
+
+      const fallback = Array.isArray(sc.challenge) ? sc.challenge[0] : sc.challenge;
+      const resolvedTitle = (sc.title as string | null) ?? fallback?.title;
+      if (!resolvedTitle) {
+        setActiveChallenge(null);
+        return;
+      }
+
+      const creator = Array.isArray(sc.creator) ? sc.creator[0] : sc.creator;
 
       const { data: completedMoments } = await supabase
         .from('moments')
@@ -132,13 +148,17 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
         new Set((completedMoments ?? []).map((m) => m.author_id as string))
       );
 
-      const challengeObj = Array.isArray(sc.challenge) ? sc.challenge[0] : sc.challenge;
-
       setActiveChallenge({
         id: sc.id,
         space_id: sc.space_id,
         week_start: sc.week_start,
-        challenge: challengeObj as SpaceChallenge['challenge'],
+        createdByName: (creator as { display_name?: string } | null)?.display_name ?? null,
+        challenge: {
+          id: fallback?.id,
+          title: resolvedTitle,
+          description: (sc.description as string | null) ?? fallback?.description ?? '',
+          emoji: (sc.emoji as string | null) ?? fallback?.emoji ?? '🎯',
+        },
         completedByUserIds: uniqueAuthors,
       });
     },
@@ -217,6 +237,28 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
     [refreshSpaces]
   );
 
+  const createSpaceChallenge = useCallback(
+    async (spaceId: string, title: string, description = '', emoji = '🎯') => {
+      const { error } = await supabase.rpc('create_space_challenge', {
+        p_space_id: spaceId,
+        p_title: title,
+        p_description: description,
+        p_emoji: emoji,
+      });
+      if (error) throw new Error(error.message);
+
+      await refreshActiveChallenge(spaceId);
+
+      const targetSpace = spaces.find((s) => s.id === spaceId);
+      await triggerNudgePush({
+        spaceId,
+        spaceName: targetSpace?.name ?? 'Mira',
+        message: `Nuevo reto semanal: ${emoji} ${title}`,
+      });
+    },
+    [refreshActiveChallenge, spaces]
+  );
+
   const sendNudge = useCallback(
     async (spaceId: string, message = 'Te dio un toque 👋 ¿Qué estás haciendo?') => {
       const { error } = await supabase.rpc('send_nudge', {
@@ -256,6 +298,7 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
         refreshActiveChallenge,
         createSpace,
         joinSpaceByCode,
+        createSpaceChallenge,
         sendNudge,
         signOut,
       }}

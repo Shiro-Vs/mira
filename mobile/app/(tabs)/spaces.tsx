@@ -24,6 +24,8 @@ const QUICK_NUDGES = [
   '¡Falta tu reto semanal! 🔥',
 ];
 
+const CHALLENGE_EMOJIS = ['🎯', '📸', '☕', '🌅', '🔥', '🍽️', '🎶', '🌙'];
+
 export default function SpacesScreen() {
   const router = useRouter();
   const {
@@ -34,6 +36,7 @@ export default function SpacesScreen() {
     setActiveSpaceId,
     createSpace,
     joinSpaceByCode,
+    createSpaceChallenge,
     sendNudge,
   } = useMira();
 
@@ -41,6 +44,10 @@ export default function SpacesScreen() {
   const [maxMembers, setMaxMembers] = useState<number>(4);
   const [inviteCode, setInviteCode] = useState('');
   const [nudgeMessage, setNudgeMessage] = useState(QUICK_NUDGES[0]);
+  const [editingChallenge, setEditingChallenge] = useState(false);
+  const [challengeTitle, setChallengeTitle] = useState('');
+  const [challengeDesc, setChallengeDesc] = useState('');
+  const [challengeEmoji, setChallengeEmoji] = useState('🎯');
   const [busy, setBusy] = useState(false);
 
   const handleCopyCode = async (code: string) => {
@@ -79,6 +86,32 @@ export default function SpacesScreen() {
       );
     } catch (err) {
       Alert.alert('Error', err instanceof Error ? err.message : 'No se pudo crear el espacio');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveChallenge = async () => {
+    if (!activeSpace) return;
+    if (!challengeTitle.trim()) {
+      Alert.alert('Título requerido', 'Escribe de qué trata el reto de esta semana.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await createSpaceChallenge(
+        activeSpace.id,
+        challengeTitle.trim(),
+        challengeDesc.trim(),
+        challengeEmoji
+      );
+      setChallengeTitle('');
+      setChallengeDesc('');
+      setEditingChallenge(false);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert('¡Reto publicado!', `Ya se avisó a los miembros de ${activeSpace.name}.`);
+    } catch (err) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'No se pudo guardar el reto');
     } finally {
       setBusy(false);
     }
@@ -167,33 +200,104 @@ export default function SpacesScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Reto semanal del espacio */}
-            {activeChallenge && (
-              <View style={styles.card}>
-                <View style={styles.challengeTop}>
-                  <Text style={styles.challengeEmoji}>{activeChallenge.challenge.emoji}</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.challengeKicker}>RETO DE LA SEMANA</Text>
-                    <Text style={styles.challengeTitle}>{activeChallenge.challenge.title}</Text>
+            {/* Reto semanal del espacio (creado por cualquier miembro) */}
+            <View style={styles.card}>
+              {activeChallenge && !editingChallenge ? (
+                <>
+                  <View style={styles.challengeTop}>
+                    <Text style={styles.challengeEmoji}>{activeChallenge.challenge.emoji}</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.challengeKicker}>
+                        RETO DE LA SEMANA
+                        {activeChallenge.createdByName ? ` · POR ${activeChallenge.createdByName.toUpperCase()}` : ''}
+                      </Text>
+                      <Text style={styles.challengeTitle}>{activeChallenge.challenge.title}</Text>
+                    </View>
+                    <View style={styles.progressBadge}>
+                      <Text style={styles.progressBadgeText}>
+                        {completedCount}/{Math.max(totalMembers, 1)}
+                      </Text>
+                    </View>
                   </View>
-                  <View style={styles.progressBadge}>
-                    <Text style={styles.progressBadgeText}>
-                      {completedCount}/{Math.max(totalMembers, 1)}
+
+                  {activeChallenge.challenge.description ? (
+                    <Text style={styles.challengeDesc}>{activeChallenge.challenge.description}</Text>
+                  ) : null}
+
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity
+                      style={[styles.secondaryBtn, { flex: 1 }]}
+                      onPress={() => router.push('/(tabs)')}
+                    >
+                      <Ionicons name="camera-outline" size={18} color={theme.colors.white} />
+                      <Text style={styles.secondaryBtnText}>Completar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.secondaryBtn, { paddingHorizontal: 14 }]}
+                      onPress={() => {
+                        setChallengeTitle(activeChallenge.challenge.title);
+                        setChallengeDesc(activeChallenge.challenge.description);
+                        setChallengeEmoji(activeChallenge.challenge.emoji);
+                        setEditingChallenge(true);
+                      }}
+                    >
+                      <Ionicons name="create-outline" size={18} color={theme.colors.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <View style={styles.spaceHeader}>
+                    <Text style={styles.cardTitle}>
+                      {activeChallenge ? 'Cambiar reto de la semana' : 'Crear reto de esta semana'}
                     </Text>
+                    {activeChallenge && (
+                      <TouchableOpacity onPress={() => setEditingChallenge(false)}>
+                        <Text style={{ color: theme.colors.textMuted, fontSize: 13 }}>Cancelar</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
-                </View>
 
-                <Text style={styles.challengeDesc}>{activeChallenge.challenge.description}</Text>
+                  <View style={styles.nudgeChips}>
+                    {CHALLENGE_EMOJIS.map((em) => (
+                      <TouchableOpacity
+                        key={em}
+                        style={[styles.numBtn, challengeEmoji === em && styles.numBtnActive]}
+                        onPress={() => setChallengeEmoji(em)}
+                      >
+                        <Text style={{ fontSize: 16 }}>{em}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
 
-                <TouchableOpacity
-                  style={styles.secondaryBtn}
-                  onPress={() => router.push('/(tabs)')}
-                >
-                  <Ionicons name="camera-outline" size={18} color={theme.colors.white} />
-                  <Text style={styles.secondaryBtnText}>Completar reto con la cámara</Text>
-                </TouchableOpacity>
-              </View>
-            )}
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Ej. Foto del café de hoy o del atardecer"
+                    placeholderTextColor={theme.colors.textMuted}
+                    value={challengeTitle}
+                    onChangeText={setChallengeTitle}
+                    maxLength={80}
+                  />
+
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Detalle opcional..."
+                    placeholderTextColor={theme.colors.textMuted}
+                    value={challengeDesc}
+                    onChangeText={setChallengeDesc}
+                    maxLength={160}
+                  />
+
+                  <TouchableOpacity
+                    style={[styles.nudgeBtn, busy && { opacity: 0.65 }]}
+                    onPress={handleSaveChallenge}
+                    disabled={busy}
+                  >
+                    <Text style={styles.nudgeBtnText}>Publicar reto para el grupo</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
           </>
         )}
 

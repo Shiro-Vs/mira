@@ -28,8 +28,9 @@ export interface SpaceChallenge {
   id: string;
   space_id: string;
   week_start: string;
+  createdByName?: string | null;
   challenge: {
-    id: string;
+    id?: string;
     title: string;
     description: string;
     emoji: string;

@@ -5,7 +5,7 @@ import { config } from './config.js';
 import { createSignedUploadParams } from './lib/cloudinary.js';
 import { notifySpaceMembers } from './lib/push.js';
 import { getSupabaseAdmin, requireAuth, type AuthenticatedRequest } from './lib/supabase.js';
-import { ensureWeeklyChallenges, processMomentsBatch } from './services/geminiBatch.js';
+import { processMomentsBatch } from './services/geminiBatch.js';
 
 const app = express();
 
@@ -123,11 +123,6 @@ cron.schedule(config.aiBatchCron, async () => {
   if (result.processed > 0 || result.failed > 0) {
     console.log(`[ai-batch] Lote completado: ${result.processed} ok, ${result.failed} fallidos`);
   }
-});
-
-// Cron semanal (lunes 00:05 UTC) para asignar retos nuevos a todos los espacios
-cron.schedule('5 0 * * 1', async () => {
-  await ensureWeeklyChallenges();
 });
 
 app.listen(config.port, () => {
