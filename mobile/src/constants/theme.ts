@@ -93,7 +93,6 @@ export interface MiraTheme {
     onPhoto: string;
     onPhotoMuted: string;
     navBarBg: string;
-    navBarDepth: string;
   };
   radius: {
     sm: number;
@@ -151,7 +150,6 @@ export const lightTheme: MiraTheme = {
     onPhoto: palette.onPhoto,
     onPhotoMuted: palette.onPhotoMuted,
     navBarBg: palette.espresso900,
-    navBarDepth: palette.charcoal950,
   },
   radius: sharedRadius,
   fonts: sharedFonts,
@@ -183,7 +181,6 @@ export const darkTheme: MiraTheme = {
     onPhoto: palette.onPhoto,
     onPhotoMuted: palette.onPhotoMuted,
     navBarBg: palette.charcoal800,
-    navBarDepth: palette.charcoal950,
   },
   radius: sharedRadius,
   fonts: sharedFonts,
