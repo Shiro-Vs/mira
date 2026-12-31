@@ -7,6 +7,9 @@ alter table public.spaces
   add column if not exists color text not null default 'coral',
   add column if not exists icon text not null default 'heart';
 
+-- Eliminar firma anterior de 2 parámetros para evitar ambigüedad en PostgreSQL
+drop function if exists public.create_space(text, smallint);
+
 -- Actualizar create_space para guardar color e ícono desde la creación
 create or replace function public.create_space(
   p_name text,

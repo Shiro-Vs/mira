@@ -131,7 +131,7 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
 
     setSpacesLoading(true);
     try {
-      const { data: spacesRows, error } = await supabase
+      let { data: spacesRows, error } = await supabase
         .from('spaces')
         .select(
           `
@@ -143,6 +143,23 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
         `
         )
         .order('created_at', { ascending: false });
+
+      if (error && /color|icon|column/i.test(error.message)) {
+        const retry = await supabase
+          .from('spaces')
+          .select(
+            `
+            id, name, invite_code, max_members, created_by, created_at,
+            space_members (
+              space_id, user_id, role, muted, joined_at,
+              profile:profiles ( id, display_name, avatar_url, expo_push_token )
+            )
+          `
+          )
+          .order('created_at', { ascending: false });
+        spacesRows = retry.data as typeof spacesRows;
+        error = retry.error;
+      }
 
       if (error) {
         console.warn('[spaces] Error cargando espacios:', error.message);
@@ -282,12 +299,23 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
 
   const createSpace = useCallback(
     async (name: string, maxMembers = 4, color = 'coral', icon = 'heart'): Promise<Space> => {
-      const { data, error } = await supabase.rpc('create_space', {
+      let { data, error } = await supabase.rpc('create_space', {
         p_name: name,
         p_max_members: maxMembers,
         p_color: color,
         p_icon: icon,
       });
+
+      // Fallback si la migración 002 aún no se ejecutó en Supabase
+      if (error && /create_space|could not find|schema cache/i.test(error.message)) {
+        const retry = await supabase.rpc('create_space', {
+          p_name: name,
+          p_max_members: maxMembers,
+        });
+        data = retry.data;
+        error = retry.error;
+      }
+
       if (error) throw new Error(error.message);
       await refreshSpaces();
       setActiveSpaceIdState(data.id);

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Tabs } from 'expo-router';
-import * as Haptics from 'expo-haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../../src/context/ThemeContext';
 import type { MiraTheme } from '../../src/constants/theme';
@@ -136,7 +135,6 @@ function FloatingTabBar({ state, navigateToTab, insets }: FloatingTabBarProps) {
 
           const onPress = () => {
             if (!isFocused) {
-              Haptics.selectionAsync();
               navigateToTab(route.key);
             }
           };
