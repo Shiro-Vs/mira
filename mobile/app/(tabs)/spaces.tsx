@@ -2,7 +2,9 @@ import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -448,7 +450,10 @@ export default function SpacesScreen() {
                 {busy ? (
                   <ActivityIndicator color={theme.colors.onPhoto} />
                 ) : (
-                  <Text style={styles.primaryBtnText}>Dar un toque 👋</Text>
+                  <View style={styles.btnInnerRow}>
+                    <Ionicons name="notifications-outline" size={18} color={theme.colors.onPhoto} />
+                    <Text style={styles.primaryBtnText}>Dar un toque</Text>
+                  </View>
                 )}
               </TouchableOpacity>
             </View>
@@ -534,9 +539,18 @@ export default function SpacesScreen() {
         animationType="fade"
         onRequestClose={() => setSheet(null)}
       >
-        <Pressable style={styles.sheetBackdrop} onPress={() => setSheet(null)}>
-          <Pressable style={styles.sheetCard} onPress={() => {}}>
-            <View style={styles.sheetHandle} />
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <Pressable style={styles.sheetBackdrop} onPress={() => setSheet(null)}>
+            <Pressable style={styles.sheetCard} onPress={() => {}}>
+              <View style={styles.sheetHandle} />
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ gap: 14 }}
+              >
 
             <View style={styles.sheetTabs}>
               <TouchableOpacity
@@ -667,8 +681,10 @@ export default function SpacesScreen() {
                 </TouchableOpacity>
               </View>
             )}
+              </ScrollView>
+            </Pressable>
           </Pressable>
-        </Pressable>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* HOJA 2: Personalizar color e ícono del grupo activo */}
@@ -746,9 +762,18 @@ export default function SpacesScreen() {
         animationType="fade"
         onRequestClose={() => setSheet(null)}
       >
-        <Pressable style={styles.sheetBackdrop} onPress={() => setSheet(null)}>
-          <Pressable style={styles.sheetCard} onPress={() => {}}>
-            <View style={styles.sheetHandle} />
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <Pressable style={styles.sheetBackdrop} onPress={() => setSheet(null)}>
+            <Pressable style={styles.sheetCard} onPress={() => {}}>
+              <View style={styles.sheetHandle} />
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ gap: 14 }}
+              >
             <Text style={styles.sheetTitle}>
               {activeChallenge ? 'Cambiar reto' : 'Proponer reto'}
             </Text>
@@ -824,8 +849,10 @@ export default function SpacesScreen() {
                 <Text style={styles.primaryBtnText}>Publicar reto</Text>
               )}
             </TouchableOpacity>
+              </ScrollView>
+            </Pressable>
           </Pressable>
-        </Pressable>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -968,9 +995,10 @@ const createStyles = (theme: MiraTheme) =>
       borderRadius: theme.radius.full,
     },
     progressBadgeText: { color: theme.colors.secondary, fontFamily: theme.fonts.extrabold, fontSize: 13 },
-    rowBtns: { flexDirection: 'row', gap: 8 },
+    rowBtns: { flexDirection: 'row', gap: 10, alignItems: 'center' },
     iconSquareBtn: {
-      width: 48,
+      width: 50,
+      height: 50,
       borderRadius: theme.radius.md,
       backgroundColor: theme.colors.surfaceAlt,
       justifyContent: 'center',
@@ -1018,11 +1046,18 @@ const createStyles = (theme: MiraTheme) =>
     },
 
     // Botones
+    btnInnerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+    },
     primaryBtn: {
       backgroundColor: theme.colors.accent,
       borderRadius: theme.radius.md,
-      paddingVertical: 14,
+      height: 50,
       paddingHorizontal: 20,
+      justifyContent: 'center',
       alignItems: 'center',
       width: '100%',
     },
@@ -1034,7 +1069,8 @@ const createStyles = (theme: MiraTheme) =>
       gap: 8,
       backgroundColor: theme.colors.surfaceAlt,
       borderRadius: theme.radius.md,
-      paddingVertical: 13,
+      height: 50,
+      paddingHorizontal: 16,
     },
     secondaryBtnText: { color: theme.colors.text, fontFamily: theme.fonts.bold, fontSize: 14 },
     ghostBtn: { paddingVertical: 8 },
@@ -1053,6 +1089,7 @@ const createStyles = (theme: MiraTheme) =>
       paddingHorizontal: 20,
       paddingTop: 12,
       paddingBottom: 30,
+      maxHeight: '86%',
       gap: 14,
     },
     sheetHandle: {

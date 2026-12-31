@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -232,7 +233,7 @@ export default function CameraScreen() {
     }
   };
 
-  const handleReset = async () => {
+  const handleReset = useCallback(async () => {
     if (isRecording) {
       try {
         await audioRecorder.stop();
@@ -245,7 +246,19 @@ export default function CameraScreen() {
     setCapturedBase64(null);
     setNote('');
     setAudioUri(null);
-  };
+  }, [audioRecorder, isRecording]);
+
+  // Botón Atrás de Android: en vista previa descarta la foto en vez de cerrar la app
+  useEffect(() => {
+    if (!capturedUri) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!uploading) {
+        handleReset();
+      }
+      return true;
+    });
+    return () => sub.remove();
+  }, [capturedUri, uploading, handleReset]);
 
   const formatTimer = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -1093,7 +1106,7 @@ const createStyles = (theme: MiraTheme) =>
       alignItems: 'center',
       gap: 8,
       backgroundColor: theme.colors.accent,
-      paddingVertical: 15,
+      height: 52,
       borderRadius: theme.radius.md,
     },
     sendBtnText: {

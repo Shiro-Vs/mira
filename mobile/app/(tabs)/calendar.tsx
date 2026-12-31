@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Dimensions,
   Image,
   Modal,
   Pressable,
@@ -91,6 +92,27 @@ export default function CalendarScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
   const [fullscreenMoment, setFullscreenMoment] = useState<Moment | null>(null);
+  const [zoomLevel, setZoomLevel] = useState<1 | 2 | 3>(1);
+  const lastTapRef = useRef(0);
+  const screenWidth = Dimensions.get('window').width;
+  const screenHeight = Dimensions.get('window').height;
+
+  const closeLightbox = () => {
+    setFullscreenMoment(null);
+    setZoomLevel(1);
+  };
+
+  const handleToggleZoom = () => {
+    setZoomLevel((z) => (z === 1 ? 2 : z === 2 ? 3 : 1));
+  };
+
+  const handlePhotoTap = () => {
+    const now = Date.now();
+    if (now - lastTapRef.current < 280) {
+      handleToggleZoom();
+    }
+    lastTapRef.current = now;
+  };
 
   const monthCacheRef = useRef<Record<string, Moment[]>>({});
 
@@ -212,47 +234,96 @@ export default function CalendarScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      {/* Modal a pantalla completa al tocar una foto */}
+      {/* Visor a pantalla completa con zoom real (doble toque o botón 1x/2x/3x) */}
       <Modal
         visible={Boolean(fullscreenMoment)}
-        transparent
+        transparent={false}
         animationType="fade"
-        onRequestClose={() => setFullscreenMoment(null)}
+        onRequestClose={closeLightbox}
       >
         <View style={styles.lightboxBackdrop}>
           <SafeAreaView style={styles.lightboxSafe}>
             <View style={styles.lightboxTop}>
-              <View>
-                <Text style={styles.lightboxAuthor}>
-                  {fullscreenMoment?.author?.display_name ?? 'Miembro'}
-                </Text>
-                {fullscreenMoment && (
-                  <Text style={styles.lightboxDate}>
-                    {new Date(fullscreenMoment.created_at).toLocaleString([], {
-                      day: 'numeric',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </Text>
+              <View style={styles.authorRow}>
+                {fullscreenMoment?.author?.avatar_url ? (
+                  <Image
+                    source={{ uri: fullscreenMoment.author.avatar_url }}
+                    style={styles.miniAvatarImg}
+                  />
+                ) : (
+                  <View style={styles.miniAvatar}>
+                    <Text style={styles.miniAvatarText}>
+                      {(fullscreenMoment?.author?.display_name?.[0] ?? 'M').toUpperCase()}
+                    </Text>
+                  </View>
                 )}
+                <View>
+                  <Text style={styles.lightboxAuthor}>
+                    {fullscreenMoment?.author?.display_name ?? 'Miembro'}
+                  </Text>
+                  {fullscreenMoment && (
+                    <Text style={styles.lightboxDate}>
+                      {new Date(fullscreenMoment.created_at).toLocaleString([], {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </Text>
+                  )}
+                </View>
               </View>
-              <Pressable style={styles.lightboxClose} onPress={() => setFullscreenMoment(null)}>
-                <Ionicons name="close" size={22} color={theme.colors.onPhoto} />
-              </Pressable>
+
+              <View style={styles.lightboxActions}>
+                <TouchableOpacity style={styles.lightboxZoomBtn} onPress={handleToggleZoom}>
+                  <Ionicons name="search-outline" size={14} color={theme.colors.onPhoto} />
+                  <Text style={styles.lightboxZoomText}>{zoomLevel}x</Text>
+                </TouchableOpacity>
+                <Pressable style={styles.lightboxClose} onPress={closeLightbox}>
+                  <Ionicons name="close" size={22} color={theme.colors.onPhoto} />
+                </Pressable>
+              </View>
             </View>
 
             {fullscreenMoment && (
-              <Image
-                source={{ uri: fullscreenMoment.image_url }}
-                style={styles.lightboxImage}
-                resizeMode="contain"
-              />
+              <ScrollView
+                style={styles.lightboxScroll}
+                contentContainerStyle={styles.lightboxScrollContent}
+                maximumZoomScale={3}
+                minimumZoomScale={1}
+                bouncesZoom
+                horizontal={zoomLevel > 1}
+                showsHorizontalScrollIndicator={false}
+                showsVerticalScrollIndicator={false}
+                centerContent
+              >
+                <ScrollView
+                  nestedScrollEnabled
+                  contentContainerStyle={styles.lightboxScrollContent}
+                  showsVerticalScrollIndicator={false}
+                >
+                  <Pressable onPress={handlePhotoTap}>
+                    <Image
+                      source={{ uri: fullscreenMoment.image_url }}
+                      style={{
+                        width: (screenWidth - 24) * zoomLevel,
+                        height: screenHeight * 0.68 * zoomLevel,
+                        borderRadius: zoomLevel === 1 ? 20 : 0,
+                      }}
+                      resizeMode="contain"
+                    />
+                  </Pressable>
+                </ScrollView>
+              </ScrollView>
             )}
 
-            {fullscreenMoment?.note ? (
-              <Text style={styles.lightboxNote}>{fullscreenMoment.note}</Text>
-            ) : null}
+            <View style={styles.lightboxFooter}>
+              {fullscreenMoment?.note ? (
+                <Text style={styles.lightboxNote}>{fullscreenMoment.note}</Text>
+              ) : (
+                <Text style={styles.lightboxHint}>Doble toque en la foto para acercar</Text>
+              )}
+            </View>
           </SafeAreaView>
         </View>
       </Modal>
@@ -445,7 +516,8 @@ export default function CalendarScreen() {
 
                     {m.space_challenge_id && (
                       <View style={styles.challengeTag}>
-                        <Text style={styles.challengeTagText}>🎯 Reto</Text>
+                        <Ionicons name="sparkles" size={12} color={theme.colors.highlight} />
+                        <Text style={styles.challengeTagText}>Reto</Text>
                       </View>
                     )}
                   </View>
@@ -677,9 +749,12 @@ const createStyles = (theme: MiraTheme) =>
     authorName: { color: theme.colors.text, fontFamily: theme.fonts.bold, fontSize: 15 },
     momentTime: { color: theme.colors.textMuted, fontFamily: theme.fonts.regular, fontSize: 12 },
     challengeTag: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
       backgroundColor: theme.colors.highlightSoft,
       paddingHorizontal: 10,
-      paddingVertical: 4,
+      paddingVertical: 5,
       borderRadius: theme.radius.full,
     },
     challengeTagText: {
@@ -724,20 +799,40 @@ const createStyles = (theme: MiraTheme) =>
     tagText: { color: theme.colors.secondary, fontSize: 11, fontFamily: theme.fonts.semibold },
     aiPending: { color: theme.colors.textMuted, fontSize: 12, fontFamily: theme.fonts.regular },
 
-    // Visor a pantalla completa
+    // Visor a pantalla completa (fondo sólido oscuro + zoom)
     lightboxBackdrop: {
       flex: 1,
-      backgroundColor: theme.colors.overlayStrong,
+      backgroundColor: theme.colors.lightboxBg,
     },
     lightboxSafe: {
       flex: 1,
       justifyContent: 'space-between',
-      padding: 16,
     },
     lightboxTop: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+    },
+    lightboxActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    lightboxZoomBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      height: 38,
+      paddingHorizontal: 12,
+      borderRadius: 19,
+      backgroundColor: theme.colors.overlayMedium,
+    },
+    lightboxZoomText: {
+      color: theme.colors.onPhoto,
+      fontSize: 13,
+      fontFamily: theme.fonts.bold,
     },
     lightboxAuthor: {
       color: theme.colors.onPhoto,
@@ -750,23 +845,37 @@ const createStyles = (theme: MiraTheme) =>
       fontFamily: theme.fonts.regular,
     },
     lightboxClose: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: 38,
+      height: 38,
+      borderRadius: 19,
       backgroundColor: theme.colors.overlayMedium,
       justifyContent: 'center',
       alignItems: 'center',
     },
-    lightboxImage: {
+    lightboxScroll: {
       flex: 1,
-      marginVertical: 14,
-      borderRadius: 20,
+    },
+    lightboxScrollContent: {
+      flexGrow: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: 12,
+    },
+    lightboxFooter: {
+      paddingHorizontal: 20,
+      paddingVertical: 14,
+      alignItems: 'center',
     },
     lightboxNote: {
       color: theme.colors.onPhoto,
       fontSize: 15,
       fontFamily: theme.fonts.medium,
       textAlign: 'center',
-      paddingBottom: 8,
+      lineHeight: 22,
+    },
+    lightboxHint: {
+      color: theme.colors.onPhotoMuted,
+      fontSize: 12,
+      fontFamily: theme.fonts.regular,
     },
   });

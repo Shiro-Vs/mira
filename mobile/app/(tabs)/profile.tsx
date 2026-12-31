@@ -139,8 +139,11 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+      <View style={styles.header}>
         <Text style={styles.title}>Perfil</Text>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
 
         {/* Tarjeta de identidad con foto de perfil + nombre editable */}
         <View style={styles.card}>
@@ -275,7 +278,12 @@ export default function ProfileScreen() {
 const createStyles = (theme: MiraTheme) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: theme.colors.bg },
-    container: { padding: 20, gap: 16, paddingBottom: 32 },
+    header: {
+      paddingHorizontal: 20,
+      paddingTop: 8,
+      paddingBottom: 10,
+    },
+    container: { paddingHorizontal: 16, gap: 14, paddingBottom: 32 },
     title: { color: theme.colors.text, fontSize: 28, fontFamily: theme.fonts.extrabold },
     card: {
       backgroundColor: theme.colors.surface,
@@ -403,7 +411,7 @@ const createStyles = (theme: MiraTheme) =>
       gap: 8,
       backgroundColor: theme.colors.surface,
       borderRadius: theme.radius.md,
-      paddingVertical: 15,
+      height: 52,
     },
     updateText: { color: theme.colors.accent, fontFamily: theme.fonts.bold, fontSize: 15 },
     logoutText: { color: theme.colors.danger, fontFamily: theme.fonts.bold, fontSize: 15 },

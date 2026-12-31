@@ -26,9 +26,9 @@ export const palette = {
   peachPastel: '#FFF0EB',
   coralAlphaDark: 'rgba(255, 127, 97, 0.18)',
 
-  // Brillo cálido: Miel / Ámbar luminoso
+  // Brillo cálido: Miel / Ámbar luminoso (contrastado en modo claro)
   honeyLight: '#FFCC66',
-  honeyRich: '#E59400',
+  honeyRich: '#B87000',
   honeyPastel: '#FFF4DF',
   honeyAlphaDark: 'rgba(255, 204, 102, 0.16)',
 
@@ -56,15 +56,16 @@ export const palette = {
   googleYellow: '#FBBC05',
   googleGreen: '#34A853',
 
-  // Colores identificadores para grupos/espacios (vivos, cálidos y distinguibles)
-  spaceCoral: '#FF6B4A',
-  spaceHoney: '#F5A623',
-  spaceMint: '#1FA97C',
-  spaceSky: '#3B9EFF',
-  spaceLavender: '#9B7BFF',
-  spaceRose: '#F0567E',
+  // Colores identificadores para grupos/espacios (calibrados para íconos blancos nítidos)
+  spaceCoral: '#F05A3A',
+  spaceHoney: '#D9840A',
+  spaceMint: '#168F68',
+  spaceSky: '#257FE0',
+  spaceLavender: '#7C5CE6',
+  spaceRose: '#DF3F6A',
 
-  // Overlays para cámara y miniaturas de fotos
+  // Overlays para cámara y visor de fotos
+  lightboxBg: '#0B0A0C',
   scrimSoft: 'rgba(19, 18, 20, 0.30)',
   scrimMedium: 'rgba(19, 18, 20, 0.72)',
   scrimStrong: 'rgba(19, 18, 20, 0.84)',
@@ -98,6 +99,7 @@ export interface MiraTheme {
     overlayMedium: string;
     overlayStrong: string;
     overlayBorder: string;
+    lightboxBg: string;
     onPhoto: string;
     onPhotoMuted: string;
     navBarBg: string;
@@ -221,6 +223,7 @@ export const lightTheme: MiraTheme = {
     overlayMedium: palette.scrimMedium,
     overlayStrong: palette.scrimStrong,
     overlayBorder: palette.glassBorder,
+    lightboxBg: palette.lightboxBg,
     onPhoto: palette.onPhoto,
     onPhotoMuted: palette.onPhotoMuted,
     navBarBg: palette.espresso900,
@@ -252,6 +255,7 @@ export const darkTheme: MiraTheme = {
     overlayMedium: palette.scrimMedium,
     overlayStrong: palette.scrimStrong,
     overlayBorder: palette.glassBorder,
+    lightboxBg: palette.lightboxBg,
     onPhoto: palette.onPhoto,
     onPhotoMuted: palette.onPhotoMuted,
     navBarBg: palette.charcoal800,
