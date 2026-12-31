@@ -173,7 +173,6 @@ export default function CameraScreen() {
   };
 
   const handleSelectSpace = (id: string) => {
-    Haptics.selectionAsync();
     setActiveSpaceId(id);
     setLinkChallenge(false);
     setPickerOpen(false);

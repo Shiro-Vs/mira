@@ -26,10 +26,14 @@ export interface Space {
   members: SpaceMember[];
 }
 
+export type ChallengeDurationType = 'weekly' | 'monthly' | 'indefinite';
+
 export interface SpaceChallenge {
   id: string;
   space_id: string;
   week_start: string;
+  duration_type: ChallengeDurationType;
+  ends_at: string | null;
   createdByName?: string | null;
   challenge: {
     id?: string;

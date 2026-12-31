@@ -12,7 +12,6 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Haptics from 'expo-haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAudioPlayer } from 'expo-audio';
 import { SpaceSelector } from '../../src/components/SpaceSelector';
@@ -205,7 +204,6 @@ export default function CalendarScreen() {
   const visibleMoments = isSearching ? filteredMoments : momentsByDay[selectedDayKey] ?? [];
 
   const shiftMonth = (delta: number) => {
-    Haptics.selectionAsync();
     setCursor((prev) => {
       const next = new Date(prev.year, prev.month + delta, 1);
       return { year: next.getFullYear(), month: next.getMonth() };
@@ -270,7 +268,6 @@ export default function CalendarScreen() {
         <TouchableOpacity
           style={[styles.iconBtn, showSearch && styles.iconBtnActive]}
           onPress={() => {
-            Haptics.selectionAsync();
             setShowSearch((v) => {
               if (v) setSearchQuery('');
               return !v;
@@ -367,7 +364,6 @@ export default function CalendarScreen() {
                     isSelected && { borderColor: activeSpaceColor },
                   ]}
                   onPress={() => {
-                    Haptics.selectionAsync();
                     setSearchQuery('');
                     setSelectedDayKey(cell.key);
                   }}
@@ -427,11 +423,15 @@ export default function CalendarScreen() {
                 <View key={m.id} style={styles.momentCard}>
                   <View style={styles.momentHeader}>
                     <View style={styles.authorRow}>
-                      <View style={styles.miniAvatar}>
-                        <Text style={styles.miniAvatarText}>
-                          {authorName[0]?.toUpperCase() ?? 'M'}
-                        </Text>
-                      </View>
+                      {m.author?.avatar_url ? (
+                        <Image source={{ uri: m.author.avatar_url }} style={styles.miniAvatarImg} />
+                      ) : (
+                        <View style={styles.miniAvatar}>
+                          <Text style={styles.miniAvatarText}>
+                            {authorName[0]?.toUpperCase() ?? 'M'}
+                          </Text>
+                        </View>
+                      )}
                       <View>
                         <Text style={styles.authorName}>{authorName}</Text>
                         <Text style={styles.momentTime}>
@@ -655,6 +655,11 @@ const createStyles = (theme: MiraTheme) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
+    },
+    miniAvatarImg: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
     },
     miniAvatar: {
       width: 34,

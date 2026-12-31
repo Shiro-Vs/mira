@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -12,7 +13,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
-import * as Haptics from 'expo-haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { SpaceSelector } from '../../src/components/SpaceSelector';
@@ -30,6 +30,8 @@ import {
   type SpaceIconKey,
 } from '../../src/constants/theme';
 
+import type { ChallengeDurationType } from '../../src/types/mira';
+
 const QUICK_NUDGES = [
   '¿Qué estás haciendo? 👋',
   'Manda un Mira 📸',
@@ -37,6 +39,22 @@ const QUICK_NUDGES = [
 ];
 
 const CHALLENGE_EMOJIS = ['🎯', '📸', '☕', '🌅', '🔥', '🍽️', '🎶', '🌙'];
+
+const DURATION_OPTIONS: Array<{ key: ChallengeDurationType; label: string }> = [
+  { key: 'weekly', label: 'Semanal' },
+  { key: 'monthly', label: 'Mensual' },
+  { key: 'indefinite', label: 'Indefinido' },
+];
+
+function formatChallengeDurationLabel(
+  durationType: ChallengeDurationType,
+  endsAt: string | null
+): string {
+  if (durationType === 'indefinite' || !endsAt) return 'RETO INDEFINIDO';
+  const daysLeft = Math.max(1, Math.ceil((new Date(endsAt).getTime() - Date.now()) / 86400000));
+  const base = durationType === 'monthly' ? 'RETO MENSUAL' : 'RETO SEMANAL';
+  return `${base} · ${daysLeft}d`;
+}
 
 type SheetMode = null | 'add_space' | 'edit_style' | 'edit_challenge';
 
@@ -75,10 +93,11 @@ export default function SpacesScreen() {
   // Toque
   const [nudgeMessage, setNudgeMessage] = useState(QUICK_NUDGES[0]);
 
-  // Reto semanal
+  // Reto
   const [challengeTitle, setChallengeTitle] = useState('');
   const [challengeDesc, setChallengeDesc] = useState('');
   const [challengeEmoji, setChallengeEmoji] = useState('🎯');
+  const [challengeDuration, setChallengeDuration] = useState<ChallengeDurationType>('weekly');
 
   const [busy, setBusy] = useState(false);
 
@@ -88,22 +107,20 @@ export default function SpacesScreen() {
   const completedCount = activeChallenge?.completedByUserIds.length ?? 0;
 
   const openAddSheet = (tab: 'create' | 'join' = 'create') => {
-    Haptics.selectionAsync();
     setAddTab(tab);
     setSheet('add_space');
   };
 
   const openChallengeSheet = () => {
-    Haptics.selectionAsync();
     setChallengeTitle(activeChallenge?.challenge.title ?? '');
     setChallengeDesc(activeChallenge?.challenge.description ?? '');
     setChallengeEmoji(activeChallenge?.challenge.emoji ?? '🎯');
+    setChallengeDuration(activeChallenge?.duration_type ?? 'weekly');
     setSheet('edit_challenge');
   };
 
   const handleCopyCode = async (code: string) => {
     await Clipboard.setStringAsync(code);
-    await Haptics.selectionAsync();
     showToast({
       type: 'success',
       title: 'Código copiado',
@@ -116,7 +133,6 @@ export default function SpacesScreen() {
     setBusy(true);
     try {
       await sendNudge(activeSpace.id, nudgeMessage);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showToast({
         type: 'success',
         title: '¡Toque enviado! 👋',
@@ -132,7 +148,6 @@ export default function SpacesScreen() {
 
   const handlePickExistingAppearance = async (color: string, icon: string) => {
     if (!activeSpace) return;
-    await Haptics.selectionAsync();
     try {
       await updateSpaceAppearance(activeSpace.id, color, icon);
     } catch (err) {
@@ -213,10 +228,10 @@ export default function SpacesScreen() {
         activeSpace.id,
         challengeTitle.trim(),
         challengeDesc.trim(),
-        challengeEmoji
+        challengeEmoji,
+        challengeDuration
       );
       setSheet(null);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showToast({
         type: 'success',
         title: '¡Reto publicado!',
@@ -259,7 +274,6 @@ export default function SpacesScreen() {
             spaces={spaces}
             activeSpaceId={activeSpaceId}
             onSelect={(id) => {
-              Haptics.selectionAsync();
               setActiveSpaceId(id);
             }}
           />
@@ -309,10 +323,7 @@ export default function SpacesScreen() {
               <View style={styles.spaceTop}>
                 <TouchableOpacity
                   style={[styles.spaceAvatar, { backgroundColor: activeColorHex }]}
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    setSheet('edit_style');
-                  }}
+                  onPress={() => setSheet('edit_style')}
                   activeOpacity={0.85}
                 >
                   <Ionicons name={activeIconName} size={23} color={theme.colors.onPhoto} />
@@ -339,24 +350,45 @@ export default function SpacesScreen() {
                 </TouchableOpacity>
               </View>
 
-              {/* Miembros + botón discreto de color/ícono */}
-              <View style={styles.membersRow}>
-                {activeSpace.members.map((m) => (
-                  <View key={m.user_id} style={styles.memberChip}>
-                    <Text style={styles.memberChipText}>
-                      {m.profile?.display_name ?? 'Miembro'}
-                    </Text>
-                  </View>
-                ))}
+              {/* Miembros con foto de perfil + nombre debajo */}
+              <View style={styles.membersAvatarsRow}>
+                {activeSpace.members.map((m) => {
+                  const memberName = m.profile?.display_name ?? 'Miembro';
+                  const memberAvatar = m.profile?.avatar_url;
+                  return (
+                    <View key={m.user_id} style={styles.memberAvatarCol}>
+                      {memberAvatar ? (
+                        <Image source={{ uri: memberAvatar }} style={styles.memberPhoto} />
+                      ) : (
+                        <View
+                          style={[
+                            styles.memberPhotoFallback,
+                            { backgroundColor: theme.colors.surfaceAlt },
+                          ]}
+                        >
+                          <Text style={[styles.memberInitial, { color: activeColorHex }]}>
+                            {memberName[0]?.toUpperCase() ?? 'M'}
+                          </Text>
+                        </View>
+                      )}
+                      <Text style={styles.memberNameBelow} numberOfLines={1}>
+                        {memberName}
+                      </Text>
+                    </View>
+                  );
+                })}
+
                 <TouchableOpacity
-                  style={styles.styleChip}
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    setSheet('edit_style');
-                  }}
+                  style={styles.memberAvatarCol}
+                  onPress={() => setSheet('edit_style')}
+                  activeOpacity={0.8}
                 >
-                  <Ionicons name="color-palette-outline" size={14} color={theme.colors.textMuted} />
-                  <Text style={styles.styleChipText}>Estilo</Text>
+                  <View style={styles.memberPhotoFallback}>
+                    <Ionicons name="color-palette-outline" size={18} color={theme.colors.textMuted} />
+                  </View>
+                  <Text style={styles.memberNameBelow} numberOfLines={1}>
+                    Estilo
+                  </Text>
                 </TouchableOpacity>
               </View>
 
@@ -373,10 +405,7 @@ export default function SpacesScreen() {
                         styles.nudgeChip,
                         selected && { backgroundColor: theme.colors.accentSoft },
                       ]}
-                      onPress={() => {
-                        Haptics.selectionAsync();
-                        setNudgeMessage(msg);
-                      }}
+                      onPress={() => setNudgeMessage(msg)}
                     >
                       <Text
                         style={[
@@ -413,7 +442,10 @@ export default function SpacesScreen() {
                     <Text style={styles.challengeEmoji}>{activeChallenge.challenge.emoji}</Text>
                     <View style={styles.flex}>
                       <Text style={styles.challengeKicker}>
-                        RETO SEMANAL
+                        {formatChallengeDurationLabel(
+                          activeChallenge.duration_type,
+                          activeChallenge.ends_at
+                        )}
                         {activeChallenge.createdByName
                           ? ` · ${activeChallenge.createdByName.toUpperCase()}`
                           : ''}
@@ -459,8 +491,8 @@ export default function SpacesScreen() {
                     <Ionicons name="sparkles-outline" size={20} color={theme.colors.highlight} />
                   </View>
                   <View style={styles.flex}>
-                    <Text style={styles.cardTitle}>Sin reto esta semana</Text>
-                    <Text style={styles.spaceSub}>Toca para proponer un reto al grupo</Text>
+                    <Text style={styles.cardTitle}>Sin reto activo</Text>
+                    <Text style={styles.spaceSub}>Propón un reto semanal, mensual o indefinido</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
                 </TouchableOpacity>
@@ -522,10 +554,7 @@ export default function SpacesScreen() {
                           { backgroundColor: c.hex },
                           selected && styles.colorDotSelected,
                         ]}
-                        onPress={() => {
-                          Haptics.selectionAsync();
-                          setNewColor(c.key);
-                        }}
+                        onPress={() => setNewColor(c.key)}
                       >
                         {selected && (
                           <Ionicons name="checkmark" size={16} color={theme.colors.onPhoto} />
@@ -546,10 +575,7 @@ export default function SpacesScreen() {
                           styles.iconChoice,
                           selected && { backgroundColor: getSpaceColorHex(newColor) },
                         ]}
-                        onPress={() => {
-                          Haptics.selectionAsync();
-                          setNewIcon(ic);
-                        }}
+                        onPress={() => setNewIcon(ic)}
                       >
                         <Ionicons
                           name={ic}
@@ -699,18 +725,33 @@ export default function SpacesScreen() {
           <Pressable style={styles.sheetCard} onPress={() => {}}>
             <View style={styles.sheetHandle} />
             <Text style={styles.sheetTitle}>
-              {activeChallenge ? 'Cambiar reto semanal' : 'Proponer reto semanal'}
+              {activeChallenge ? 'Cambiar reto' : 'Proponer reto'}
             </Text>
+
+            <Text style={styles.sectionMini}>Duración</Text>
+            <View style={styles.sheetTabs}>
+              {DURATION_OPTIONS.map((opt) => {
+                const selected = challengeDuration === opt.key;
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    style={[styles.sheetTab, selected && styles.sheetTabActive]}
+                    onPress={() => setChallengeDuration(opt.key)}
+                  >
+                    <Text style={[styles.sheetTabText, selected && styles.sheetTabTextActive]}>
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
 
             <View style={styles.iconRow}>
               {CHALLENGE_EMOJIS.map((em) => (
                 <TouchableOpacity
                   key={em}
                   style={[styles.numBtn, challengeEmoji === em && styles.numBtnActive]}
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    setChallengeEmoji(em);
-                  }}
+                  onPress={() => setChallengeEmoji(em)}
                 >
                   <Text style={{ fontSize: 16 }}>{em}</Text>
                 </TouchableOpacity>
@@ -811,24 +852,41 @@ const createStyles = (theme: MiraTheme) =>
       borderRadius: theme.radius.full,
     },
     codeText: { fontFamily: theme.fonts.extrabold, fontSize: 13, letterSpacing: 1 },
-    membersRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
-    memberChip: {
-      backgroundColor: theme.colors.surfaceAlt,
-      paddingHorizontal: 11,
-      paddingVertical: 6,
-      borderRadius: theme.radius.full,
-    },
-    memberChipText: { color: theme.colors.text, fontSize: 12, fontFamily: theme.fonts.semibold },
-    styleChip: {
+    membersAvatarsRow: {
       flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      backgroundColor: theme.colors.surfaceAlt,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: theme.radius.full,
+      flexWrap: 'wrap',
+      gap: 14,
+      paddingVertical: 2,
     },
-    styleChipText: { color: theme.colors.textMuted, fontSize: 12, fontFamily: theme.fonts.medium },
+    memberAvatarCol: {
+      alignItems: 'center',
+      width: 58,
+      gap: 5,
+    },
+    memberPhoto: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+    },
+    memberPhotoFallback: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: theme.colors.surfaceAlt,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    memberInitial: {
+      fontSize: 18,
+      fontFamily: theme.fonts.extrabold,
+    },
+    memberNameBelow: {
+      color: theme.colors.text,
+      fontSize: 11,
+      fontFamily: theme.fonts.semibold,
+      textAlign: 'center',
+      width: '100%',
+    },
     divider: {
       height: 1,
       backgroundColor: theme.colors.border,

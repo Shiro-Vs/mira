@@ -3,7 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { registerAndSavePushToken } from '../lib/notifications';
 import { triggerNudgePush } from '../lib/api';
-import type { Profile, Space, SpaceChallenge } from '../types/mira';
+import type { ChallengeDurationType, Profile, Space, SpaceChallenge } from '../types/mira';
 
 interface MiraContextValue {
   session: Session | null;
@@ -19,8 +19,15 @@ interface MiraContextValue {
   refreshActiveChallenge: (spaceId?: string) => Promise<void>;
   createSpace: (name: string, maxMembers?: number, color?: string, icon?: string) => Promise<Space>;
   updateSpaceAppearance: (spaceId: string, color: string, icon: string) => Promise<void>;
+  updateProfile: (updates: { display_name?: string; avatar_url?: string | null }) => Promise<void>;
   joinSpaceByCode: (code: string) => Promise<Space>;
-  createSpaceChallenge: (spaceId: string, title: string, description?: string, emoji?: string) => Promise<void>;
+  createSpaceChallenge: (
+    spaceId: string,
+    title: string,
+    description?: string,
+    emoji?: string,
+    durationType?: ChallengeDurationType
+  ) => Promise<void>;
   sendNudge: (spaceId: string, message?: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -66,20 +73,43 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const weekStart = getWeekStartIso();
-    const { data: rows } = await supabase
+    let { data: rows, error } = await supabase
       .from('space_challenges')
       .select(
         `
-        id, space_id, week_start, title, description, emoji,
+        id, space_id, week_start, title, description, emoji, duration_type, ends_at, is_active, created_at,
         creator:profiles!space_challenges_created_by_fkey ( display_name ),
         challenge:challenges ( id, title, description, emoji )
       `
       )
       .in('space_id', spaceIds)
-      .eq('week_start', weekStart);
+      .eq('is_active', true)
+      .order('created_at', { ascending: false });
 
-    const scIds = (rows ?? []).map((r) => r.id as string);
+    // Fallback si aún no se ejecutó migración 003
+    if (error && /is_active|duration_type|ends_at|column/i.test(error.message)) {
+      const weekStart = getWeekStartIso();
+      const retry = await supabase
+        .from('space_challenges')
+        .select(
+          `
+          id, space_id, week_start, title, description, emoji, created_at,
+          creator:profiles!space_challenges_created_by_fkey ( display_name ),
+          challenge:challenges ( id, title, description, emoji )
+        `
+        )
+        .in('space_id', spaceIds)
+        .eq('week_start', weekStart);
+      rows = retry.data as typeof rows;
+    }
+
+    const nowMs = Date.now();
+    const validRows = (rows ?? []).filter((r) => {
+      const endsAt = (r as { ends_at?: string | null }).ends_at;
+      return !endsAt || new Date(endsAt).getTime() > nowMs;
+    });
+
+    const scIds = validRows.map((r) => r.id as string);
     const completedMap: Record<string, Set<string>> = {};
 
     if (scIds.length > 0) {
@@ -98,16 +128,21 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
     const nextMap: Record<string, SpaceChallenge | null> = {};
     for (const id of spaceIds) nextMap[id] = null;
 
-    for (const sc of rows ?? []) {
+    for (const sc of validRows) {
+      const sid = sc.space_id as string;
+      if (nextMap[sid]) continue; // nos quedamos con el más reciente activo
       const fallback = Array.isArray(sc.challenge) ? sc.challenge[0] : sc.challenge;
       const resolvedTitle = (sc.title as string | null) ?? fallback?.title;
       if (!resolvedTitle) continue;
       const creator = Array.isArray(sc.creator) ? sc.creator[0] : sc.creator;
+      const duration = ((sc as { duration_type?: string | null }).duration_type ?? 'weekly') as ChallengeDurationType;
 
-      nextMap[sc.space_id as string] = {
+      nextMap[sid] = {
         id: sc.id as string,
-        space_id: sc.space_id as string,
+        space_id: sid,
         week_start: sc.week_start as string,
+        duration_type: duration,
+        ends_at: (sc as { ends_at?: string | null }).ends_at ?? null,
         createdByName: (creator as { display_name?: string } | null)?.display_name ?? null,
         challenge: {
           id: fallback?.id,
@@ -202,62 +237,9 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
     async (targetSpaceId?: string) => {
       const spaceId = targetSpaceId ?? activeSpaceId;
       if (!spaceId || !isSupabaseConfigured) return;
-
-      const weekStart = getWeekStartIso();
-      const { data: sc } = await supabase
-        .from('space_challenges')
-        .select(
-          `
-          id, space_id, week_start, title, description, emoji,
-          creator:profiles!space_challenges_created_by_fkey ( display_name ),
-          challenge:challenges ( id, title, description, emoji )
-        `
-        )
-        .eq('space_id', spaceId)
-        .eq('week_start', weekStart)
-        .maybeSingle();
-
-      if (!sc) {
-        setChallengesBySpaceId((prev) => ({ ...prev, [spaceId]: null }));
-        return;
-      }
-
-      const fallback = Array.isArray(sc.challenge) ? sc.challenge[0] : sc.challenge;
-      const resolvedTitle = (sc.title as string | null) ?? fallback?.title;
-      if (!resolvedTitle) {
-        setChallengesBySpaceId((prev) => ({ ...prev, [spaceId]: null }));
-        return;
-      }
-
-      const creator = Array.isArray(sc.creator) ? sc.creator[0] : sc.creator;
-
-      const { data: completedMoments } = await supabase
-        .from('moments')
-        .select('author_id')
-        .eq('space_challenge_id', sc.id);
-
-      const uniqueAuthors = Array.from(
-        new Set((completedMoments ?? []).map((m) => m.author_id as string))
-      );
-
-      setChallengesBySpaceId((prev) => ({
-        ...prev,
-        [spaceId]: {
-          id: sc.id,
-          space_id: sc.space_id,
-          week_start: sc.week_start,
-          createdByName: (creator as { display_name?: string } | null)?.display_name ?? null,
-          challenge: {
-            id: fallback?.id,
-            title: resolvedTitle,
-            description: (sc.description as string | null) ?? fallback?.description ?? '',
-            emoji: (sc.emoji as string | null) ?? fallback?.emoji ?? '🎯',
-          },
-          completedByUserIds: uniqueAuthors,
-        },
-      }));
+      await loadAllChallengesForSpaces([spaceId]);
     },
-    [activeSpaceId]
+    [activeSpaceId, loadAllChallengesForSpaces]
   );
 
   useEffect(() => {
@@ -356,26 +338,71 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
     [refreshSpaces]
   );
 
+  const updateProfile = useCallback(
+    async (updates: { display_name?: string; avatar_url?: string | null }) => {
+      if (!session?.user) throw new Error('No autenticado');
+      const { data, error } = await supabase
+        .from('profiles')
+        .update(updates)
+        .eq('id', session.user.id)
+        .select('id, display_name, avatar_url, expo_push_token')
+        .single();
+
+      if (error) throw new Error(error.message);
+      if (data) {
+        setProfile(data as Profile);
+        // Reflejar el nuevo nombre/avatar en la lista de miembros de tus grupos al instante
+        setSpaces((prev) =>
+          prev.map((sp) => ({
+            ...sp,
+            members: sp.members.map((m) =>
+              m.user_id === session.user.id ? { ...m, profile: data as Profile } : m
+            ),
+          }))
+        );
+      }
+    },
+    [session?.user]
+  );
+
   const createSpaceChallenge = useCallback(
-    async (spaceId: string, title: string, description = '', emoji = '🎯') => {
-      const { error } = await supabase.rpc('create_space_challenge', {
+    async (
+      spaceId: string,
+      title: string,
+      description = '',
+      emoji = '🎯',
+      durationType: ChallengeDurationType = 'weekly'
+    ) => {
+      let { error } = await supabase.rpc('create_space_challenge', {
         p_space_id: spaceId,
         p_title: title,
         p_description: description,
         p_emoji: emoji,
+        p_duration_type: durationType,
       });
+
+      if (error && /create_space_challenge|could not find|schema cache/i.test(error.message)) {
+        const retry = await supabase.rpc('create_space_challenge', {
+          p_space_id: spaceId,
+          p_title: title,
+          p_description: description,
+          p_emoji: emoji,
+        });
+        error = retry.error;
+      }
+
       if (error) throw new Error(error.message);
 
-      await refreshActiveChallenge(spaceId);
+      await loadAllChallengesForSpaces(spaces.map((s) => s.id));
 
       const targetSpace = spaces.find((s) => s.id === spaceId);
       await triggerNudgePush({
         spaceId,
         spaceName: targetSpace?.name ?? 'Mira',
-        message: `Nuevo reto semanal: ${emoji} ${title}`,
+        message: `Nuevo reto: ${emoji} ${title}`,
       });
     },
-    [refreshActiveChallenge, spaces]
+    [loadAllChallengesForSpaces, spaces]
   );
 
   const sendNudge = useCallback(
@@ -419,6 +446,7 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
         refreshActiveChallenge,
         createSpace,
         updateSpaceAppearance,
+        updateProfile,
         joinSpaceByCode,
         createSpaceChallenge,
         sendNudge,
