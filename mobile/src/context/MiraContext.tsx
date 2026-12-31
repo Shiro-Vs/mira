@@ -1,0 +1,272 @@
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { registerAndSavePushToken } from '../lib/notifications';
+import { triggerNudgePush } from '../lib/api';
+import type { Profile, Space, SpaceChallenge } from '../types/mira';
+
+interface MiraContextValue {
+  session: Session | null;
+  profile: Profile | null;
+  spaces: Space[];
+  activeSpace: Space | null;
+  activeSpaceId: string | null;
+  activeChallenge: SpaceChallenge | null;
+  loading: boolean;
+  setActiveSpaceId: (spaceId: string) => void;
+  refreshSpaces: () => Promise<void>;
+  refreshActiveChallenge: (spaceId?: string) => Promise<void>;
+  createSpace: (name: string, maxMembers?: number) => Promise<Space>;
+  joinSpaceByCode: (code: string) => Promise<Space>;
+  sendNudge: (spaceId: string, message?: string) => Promise<void>;
+  signOut: () => Promise<void>;
+}
+
+const MiraContext = createContext<MiraContextValue | undefined>(undefined);
+
+function getWeekStartIso(): string {
+  const now = new Date();
+  const day = now.getUTCDay();
+  const diffToMonday = (day + 6) % 7;
+  const monday = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - diffToMonday)
+  );
+  return monday.toISOString().slice(0, 10);
+}
+
+export function MiraProvider({ children }: { children: React.ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [spaces, setSpaces] = useState<Space[]>([]);
+  const [activeSpaceId, setActiveSpaceIdState] = useState<string | null>(null);
+  const [activeChallenge, setActiveChallenge] = useState<SpaceChallenge | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const loadProfile = useCallback(async (userId: string) => {
+    const { data } = await supabase
+      .from('profiles')
+      .select('id, display_name, avatar_url, expo_push_token')
+      .eq('id', userId)
+      .single();
+
+    if (data) {
+      setProfile(data as Profile);
+    }
+  }, []);
+
+  const refreshSpaces = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setSpaces([]);
+      return;
+    }
+
+    const { data: spacesRows, error } = await supabase
+      .from('spaces')
+      .select(
+        `
+        id, name, invite_code, max_members, created_by, created_at,
+        space_members (
+          space_id, user_id, role, muted, joined_at,
+          profile:profiles ( id, display_name, avatar_url, expo_push_token )
+        )
+      `
+      )
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.warn('[spaces] Error cargando espacios:', error.message);
+      return;
+    }
+
+    const formatted: Space[] = (spacesRows ?? []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      invite_code: row.invite_code,
+      max_members: row.max_members,
+      created_by: row.created_by,
+      created_at: row.created_at,
+      members: (row.space_members ?? []).map((m) => ({
+        space_id: m.space_id,
+        user_id: m.user_id,
+        role: m.role as 'owner' | 'member',
+        muted: m.muted,
+        joined_at: m.joined_at,
+        profile: Array.isArray(m.profile) ? m.profile[0] : (m.profile as Profile | undefined),
+      })),
+    }));
+
+    setSpaces(formatted);
+    setActiveSpaceIdState((prev) => {
+      if (prev && formatted.some((s) => s.id === prev)) return prev;
+      return formatted[0]?.id ?? null;
+    });
+  }, []);
+
+  const refreshActiveChallenge = useCallback(
+    async (targetSpaceId?: string) => {
+      const spaceId = targetSpaceId ?? activeSpaceId;
+      if (!spaceId || !isSupabaseConfigured) {
+        setActiveChallenge(null);
+        return;
+      }
+
+      const weekStart = getWeekStartIso();
+      const { data: sc } = await supabase
+        .from('space_challenges')
+        .select('id, space_id, week_start, challenge:challenges(id, title, description, emoji)')
+        .eq('space_id', spaceId)
+        .eq('week_start', weekStart)
+        .maybeSingle();
+
+      if (!sc || !sc.challenge) {
+        setActiveChallenge(null);
+        return;
+      }
+
+      const { data: completedMoments } = await supabase
+        .from('moments')
+        .select('author_id')
+        .eq('space_challenge_id', sc.id);
+
+      const uniqueAuthors = Array.from(
+        new Set((completedMoments ?? []).map((m) => m.author_id as string))
+      );
+
+      const challengeObj = Array.isArray(sc.challenge) ? sc.challenge[0] : sc.challenge;
+
+      setActiveChallenge({
+        id: sc.id,
+        space_id: sc.space_id,
+        week_start: sc.week_start,
+        challenge: challengeObj as SpaceChallenge['challenge'],
+        completedByUserIds: uniqueAuthors,
+      });
+    },
+    [activeSpaceId]
+  );
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return;
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setLoading(false);
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+    });
+
+    return () => {
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (session?.user) {
+      loadProfile(session.user.id);
+      refreshSpaces();
+      registerAndSavePushToken(session.user.id).catch(() => {});
+    } else {
+      setProfile(null);
+      setSpaces([]);
+      setActiveSpaceIdState(null);
+      setActiveChallenge(null);
+    }
+  }, [session?.user?.id, loadProfile, refreshSpaces]);
+
+  useEffect(() => {
+    if (activeSpaceId) {
+      refreshActiveChallenge(activeSpaceId);
+    } else {
+      setActiveChallenge(null);
+    }
+  }, [activeSpaceId, refreshActiveChallenge]);
+
+  const setActiveSpaceId = useCallback((spaceId: string) => {
+    setActiveSpaceIdState(spaceId);
+  }, []);
+
+  const createSpace = useCallback(
+    async (name: string, maxMembers = 4): Promise<Space> => {
+      const { data, error } = await supabase.rpc('create_space', {
+        p_name: name,
+        p_max_members: maxMembers,
+      });
+      if (error) throw new Error(error.message);
+      await refreshSpaces();
+      setActiveSpaceIdState(data.id);
+      return { ...data, members: [] } as Space;
+    },
+    [refreshSpaces]
+  );
+
+  const joinSpaceByCode = useCallback(
+    async (code: string): Promise<Space> => {
+      const { data, error } = await supabase.rpc('join_space_by_code', {
+        p_code: code,
+      });
+      if (error) throw new Error(error.message);
+      await refreshSpaces();
+      setActiveSpaceIdState(data.id);
+      return { ...data, members: [] } as Space;
+    },
+    [refreshSpaces]
+  );
+
+  const sendNudge = useCallback(
+    async (spaceId: string, message = 'Te dio un toque 👋 ¿Qué estás haciendo?') => {
+      const { error } = await supabase.rpc('send_nudge', {
+        p_space_id: spaceId,
+        p_message: message,
+      });
+      if (error) throw new Error(error.message);
+
+      const targetSpace = spaces.find((s) => s.id === spaceId);
+      await triggerNudgePush({
+        spaceId,
+        spaceName: targetSpace?.name ?? 'Mira',
+        message,
+      });
+    },
+    [spaces]
+  );
+
+  const signOut = useCallback(async () => {
+    await supabase.auth.signOut();
+  }, []);
+
+  const activeSpace = spaces.find((s) => s.id === activeSpaceId) ?? null;
+
+  return (
+    <MiraContext.Provider
+      value={{
+        session,
+        profile,
+        spaces,
+        activeSpace,
+        activeSpaceId,
+        activeChallenge,
+        loading,
+        setActiveSpaceId,
+        refreshSpaces,
+        refreshActiveChallenge,
+        createSpace,
+        joinSpaceByCode,
+        sendNudge,
+        signOut,
+      }}
+    >
+      {children}
+    </MiraContext.Provider>
+  );
+}
+
+export function useMira() {
+  const ctx = useContext(MiraContext);
+  if (!ctx) throw new Error('useMira debe usarse dentro de MiraProvider');
+  return ctx;
+}

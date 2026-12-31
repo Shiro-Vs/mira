@@ -1,0 +1,365 @@
+import React, { useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Clipboard from 'expo-clipboard';
+import * as Haptics from 'expo-haptics';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useRouter } from 'expo-router';
+import { SpaceSelector } from '../../src/components/SpaceSelector';
+import { useMira } from '../../src/context/MiraContext';
+import { theme } from '../../src/constants/theme';
+
+const QUICK_NUDGES = [
+  '¿Qué estás haciendo? 👋',
+  'Manda un Mira 📸',
+  '¡Falta tu reto semanal! 🔥',
+];
+
+export default function SpacesScreen() {
+  const router = useRouter();
+  const {
+    spaces,
+    activeSpace,
+    activeSpaceId,
+    activeChallenge,
+    setActiveSpaceId,
+    createSpace,
+    joinSpaceByCode,
+    sendNudge,
+  } = useMira();
+
+  const [newName, setNewName] = useState('');
+  const [maxMembers, setMaxMembers] = useState<number>(4);
+  const [inviteCode, setInviteCode] = useState('');
+  const [nudgeMessage, setNudgeMessage] = useState(QUICK_NUDGES[0]);
+  const [busy, setBusy] = useState(false);
+
+  const handleCopyCode = async (code: string) => {
+    await Clipboard.setStringAsync(code);
+    await Haptics.selectionAsync();
+    Alert.alert('Código copiado', `Comparte "${code}" para que se unan a tu espacio.`);
+  };
+
+  const handleSendNudge = async () => {
+    if (!activeSpace) return;
+    setBusy(true);
+    try {
+      await sendNudge(activeSpace.id, nudgeMessage);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert('¡Toque enviado! 👋', `Se notificó a los miembros de ${activeSpace.name}.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'No se pudo enviar el toque';
+      Alert.alert('Aviso', msg);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateSpace = async () => {
+    if (!newName.trim()) {
+      Alert.alert('Nombre requerido', 'Ponle un nombre a tu espacio (ej. "Nosotros" o "Los 4").');
+      return;
+    }
+    setBusy(true);
+    try {
+      const created = await createSpace(newName.trim(), maxMembers);
+      setNewName('');
+      Alert.alert(
+        'Espacio creado',
+        `Comparte el código ${created.invite_code} (máximo ${created.max_members} personas).`
+      );
+    } catch (err) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'No se pudo crear el espacio');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleJoinSpace = async () => {
+    if (!inviteCode.trim()) return;
+    setBusy(true);
+    try {
+      const joined = await joinSpaceByCode(inviteCode.trim());
+      setInviteCode('');
+      Alert.alert('¡Listo!', `Te uniste a "${joined.name}".`);
+    } catch (err) {
+      Alert.alert('No se pudo unir', err instanceof Error ? err.message : 'Código inválido');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const totalMembers = activeSpace?.members.length ?? 0;
+  const completedCount = activeChallenge?.completedByUserIds.length ?? 0;
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <Text style={styles.title}>Espacios y Retos</Text>
+
+        <View style={{ marginHorizontal: -16 }}>
+          <SpaceSelector spaces={spaces} activeSpaceId={activeSpaceId} onSelect={setActiveSpaceId} />
+        </View>
+
+        {activeSpace && (
+          <>
+            {/* Tarjeta del espacio activo + botón de Toque */}
+            <View style={styles.card}>
+              <View style={styles.spaceHeader}>
+                <View>
+                  <Text style={styles.spaceName}>{activeSpace.name}</Text>
+                  <Text style={styles.spaceSub}>
+                    {totalMembers} de {activeSpace.max_members} personas
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.codePill}
+                  onPress={() => handleCopyCode(activeSpace.invite_code)}
+                >
+                  <Text style={styles.codeText}>{activeSpace.invite_code}</Text>
+                  <Ionicons name="copy-outline" size={14} color={theme.colors.accent} />
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.membersRow}>
+                {activeSpace.members.map((m) => (
+                  <View key={m.user_id} style={styles.memberChip}>
+                    <Text style={styles.memberChipText}>
+                      {m.profile?.display_name ?? 'Miembro'}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              <Text style={styles.sectionMini}>Enviar un toque rápido</Text>
+              <View style={styles.nudgeChips}>
+                {QUICK_NUDGES.map((msg) => (
+                  <TouchableOpacity
+                    key={msg}
+                    style={[styles.nudgeChip, nudgeMessage === msg && styles.nudgeChipSelected]}
+                    onPress={() => setNudgeMessage(msg)}
+                  >
+                    <Text style={styles.nudgeChipText}>{msg}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <TouchableOpacity
+                style={[styles.nudgeBtn, busy && { opacity: 0.65 }]}
+                onPress={handleSendNudge}
+                disabled={busy}
+              >
+                {busy ? (
+                  <ActivityIndicator color={theme.colors.white} />
+                ) : (
+                  <Text style={styles.nudgeBtnText}>Dar un toque 👋</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {/* Reto semanal del espacio */}
+            {activeChallenge && (
+              <View style={styles.card}>
+                <View style={styles.challengeTop}>
+                  <Text style={styles.challengeEmoji}>{activeChallenge.challenge.emoji}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.challengeKicker}>RETO DE LA SEMANA</Text>
+                    <Text style={styles.challengeTitle}>{activeChallenge.challenge.title}</Text>
+                  </View>
+                  <View style={styles.progressBadge}>
+                    <Text style={styles.progressBadgeText}>
+                      {completedCount}/{Math.max(totalMembers, 1)}
+                    </Text>
+                  </View>
+                </View>
+
+                <Text style={styles.challengeDesc}>{activeChallenge.challenge.description}</Text>
+
+                <TouchableOpacity
+                  style={styles.secondaryBtn}
+                  onPress={() => router.push('/(tabs)')}
+                >
+                  <Ionicons name="camera-outline" size={18} color={theme.colors.white} />
+                  <Text style={styles.secondaryBtnText}>Completar reto con la cámara</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </>
+        )}
+
+        {/* Crear nuevo espacio (2 a 4 personas) */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Crear nuevo espacio</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Ej. Ana y yo, Los 4 de siempre..."
+            placeholderTextColor={theme.colors.textMuted}
+            value={newName}
+            onChangeText={setNewName}
+          />
+          <View style={styles.limitRow}>
+            <Text style={styles.limitLabel}>Máximo de personas:</Text>
+            {[2, 3, 4].map((num) => (
+              <TouchableOpacity
+                key={num}
+                style={[styles.numBtn, maxMembers === num && styles.numBtnActive]}
+                onPress={() => setMaxMembers(num)}
+              >
+                <Text style={styles.numBtnText}>{num}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <TouchableOpacity style={styles.secondaryBtn} onPress={handleCreateSpace} disabled={busy}>
+            <Text style={styles.secondaryBtnText}>Crear espacio</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Unirse con código */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Unirse con código</Text>
+          <View style={styles.joinRow}>
+            <TextInput
+              style={[styles.input, { flex: 1, textTransform: 'uppercase' }]}
+              placeholder="Ej. K7P9QA"
+              placeholderTextColor={theme.colors.textMuted}
+              value={inviteCode}
+              onChangeText={setInviteCode}
+              maxLength={6}
+              autoCapitalize="characters"
+            />
+            <TouchableOpacity style={styles.joinBtn} onPress={handleJoinSpace} disabled={busy}>
+              <Text style={styles.joinBtnText}>Unirme</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: theme.colors.bg },
+  scroll: { padding: 16, gap: 16, paddingBottom: 36 },
+  title: { color: theme.colors.text, fontSize: 26, fontWeight: '800' },
+  card: {
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radius.lg,
+    padding: 16,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  cardTitle: { color: theme.colors.text, fontSize: 16, fontWeight: '700' },
+  spaceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  spaceName: { color: theme.colors.text, fontSize: 20, fontWeight: '800' },
+  spaceSub: { color: theme.colors.textMuted, fontSize: 13, marginTop: 2 },
+  codePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: theme.colors.accentSoft,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: theme.radius.full,
+  },
+  codeText: { color: theme.colors.accent, fontWeight: '800', letterSpacing: 1 },
+  membersRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  memberChip: {
+    backgroundColor: theme.colors.surfaceAlt,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: theme.radius.full,
+  },
+  memberChipText: { color: theme.colors.text, fontSize: 12, fontWeight: '600' },
+  sectionMini: { color: theme.colors.textMuted, fontSize: 12, fontWeight: '700', marginTop: 4 },
+  nudgeChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  nudgeChip: {
+    backgroundColor: theme.colors.surfaceAlt,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: theme.radius.full,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  nudgeChipSelected: {
+    borderColor: theme.colors.accent,
+    backgroundColor: theme.colors.accentSoft,
+  },
+  nudgeChipText: { color: theme.colors.text, fontSize: 12 },
+  nudgeBtn: {
+    backgroundColor: theme.colors.accent,
+    borderRadius: theme.radius.md,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  nudgeBtnText: { color: theme.colors.white, fontWeight: '800', fontSize: 15 },
+  challengeTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  challengeEmoji: { fontSize: 30 },
+  challengeKicker: { color: theme.colors.secondary, fontSize: 11, fontWeight: '800' },
+  challengeTitle: { color: theme.colors.text, fontSize: 17, fontWeight: '700' },
+  challengeDesc: { color: theme.colors.textMuted, fontSize: 14, lineHeight: 20 },
+  progressBadge: {
+    backgroundColor: 'rgba(108, 229, 177, 0.16)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: theme.radius.full,
+  },
+  progressBadgeText: { color: theme.colors.secondary, fontWeight: '800', fontSize: 13 },
+  secondaryBtn: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: theme.colors.surfaceAlt,
+    borderRadius: theme.radius.md,
+    paddingVertical: 13,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  secondaryBtnText: { color: theme.colors.white, fontWeight: '700', fontSize: 14 },
+  input: {
+    backgroundColor: theme.colors.surfaceAlt,
+    color: theme.colors.text,
+    borderRadius: theme.radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  limitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  limitLabel: { color: theme.colors.textMuted, fontSize: 13, marginRight: 4 },
+  numBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: theme.colors.surfaceAlt,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  numBtnActive: {
+    backgroundColor: theme.colors.accent,
+    borderColor: theme.colors.accent,
+  },
+  numBtnText: { color: theme.colors.white, fontWeight: '700' },
+  joinRow: { flexDirection: 'row', gap: 8 },
+  joinBtn: {
+    backgroundColor: theme.colors.accent,
+    paddingHorizontal: 18,
+    borderRadius: theme.radius.md,
+    justifyContent: 'center',
+  },
+  joinBtnText: { color: theme.colors.white, fontWeight: '700' },
+});
