@@ -1,13 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
+  Modal,
+  Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAudioPlayer } from 'expo-audio';
 import { SpaceSelector } from '../../src/components/SpaceSelector';
@@ -24,7 +29,28 @@ const MONTHS = [
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
 ];
 
-function VoicePlayerButton({ uri, styles, iconColor }: { uri: string; styles: ReturnType<typeof createStyles>; iconColor: string }) {
+function getTodayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function formatReadableDay(dayKey: string): string {
+  const [y, m, d] = dayKey.split('-').map(Number);
+  if (!y || !m || !d) return dayKey;
+  return `${d} de ${MONTHS[m - 1]}`;
+}
+
+function VoicePlayerButton({
+  uri,
+  styles,
+  iconColor,
+}: {
+  uri: string;
+  styles: ReturnType<typeof createStyles>;
+  iconColor: string;
+}) {
   const player = useAudioPlayer(uri);
   const [playing, setPlaying] = useState(false);
 
@@ -40,9 +66,9 @@ function VoicePlayerButton({ uri, styles, iconColor }: { uri: string; styles: Re
   };
 
   return (
-    <TouchableOpacity style={styles.audioBtn} onPress={toggle}>
+    <TouchableOpacity style={styles.audioBtn} onPress={toggle} activeOpacity={0.8}>
       <Ionicons name={playing ? 'pause' : 'play'} size={15} color={iconColor} />
-      <Text style={styles.audioBtnText}>{playing ? 'Pausar voz' : 'Escuchar nota de voz'}</Text>
+      <Text style={styles.audioBtnText}>{playing ? 'Pausar nota de voz' : 'Escuchar nota de voz'}</Text>
     </TouchableOpacity>
   );
 }
@@ -52,13 +78,20 @@ export default function CalendarScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   const { spaces, activeSpaceId, setActiveSpaceId } = useMira();
+  const todayKey = useMemo(() => getTodayKey(), []);
+
   const [cursor, setCursor] = useState(() => {
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() };
   });
   const [moments, setMoments] = useState<Moment[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [selectedDayKey, setSelectedDayKey] = useState<string>(todayKey);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showSearch, setShowSearch] = useState(false);
+  const [fullscreenMoment, setFullscreenMoment] = useState<Moment | null>(null);
+
   const monthCacheRef = useRef<Record<string, Moment[]>>({});
 
   const fetchMonthMoments = useCallback(
@@ -74,7 +107,9 @@ export default function CalendarScreen() {
         return;
       }
 
-      setLoading(true);
+      if (force) setRefreshing(true);
+      else setLoading(true);
+
       try {
         const start = new Date(cursor.year, cursor.month, 1).toISOString();
         const end = new Date(cursor.year, cursor.month + 1, 1).toISOString();
@@ -106,6 +141,7 @@ export default function CalendarScreen() {
         console.warn('[calendar] Error cargando momentos:', err);
       } finally {
         setLoading(false);
+        setRefreshing(false);
       }
     },
     [activeSpaceId, cursor.year, cursor.month]
@@ -115,9 +151,26 @@ export default function CalendarScreen() {
     fetchMonthMoments();
   }, [fetchMonthMoments]);
 
+  const filteredMoments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return moments;
+    return moments.filter((m) => {
+      const hay = [
+        m.note ?? '',
+        m.ai_description ?? '',
+        m.ai_transcript ?? '',
+        ...(m.ai_tags ?? []),
+        m.author?.display_name ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [moments, searchQuery]);
+
   const momentsByDay = useMemo(() => {
     const map: Record<string, Moment[]> = {};
-    for (const m of moments) {
+    for (const m of filteredMoments) {
       const d = new Date(m.created_at);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
         d.getDate()
@@ -126,7 +179,7 @@ export default function CalendarScreen() {
       map[key].push(m);
     }
     return map;
-  }, [moments]);
+  }, [filteredMoments]);
 
   const calendarCells = useMemo(() => {
     const firstDay = new Date(cursor.year, cursor.month, 1);
@@ -147,10 +200,11 @@ export default function CalendarScreen() {
     return cells;
   }, [cursor]);
 
-  const selectedMoments = selectedDayKey ? momentsByDay[selectedDayKey] ?? [] : [];
+  const isSearching = searchQuery.trim().length > 0;
+  const visibleMoments = isSearching ? filteredMoments : momentsByDay[selectedDayKey] ?? [];
 
   const shiftMonth = (delta: number) => {
-    setSelectedDayKey(null);
+    Haptics.selectionAsync();
     setCursor((prev) => {
       const next = new Date(prev.year, prev.month + delta, 1);
       return { year: next.getFullYear(), month: next.getMonth() };
@@ -158,28 +212,121 @@ export default function CalendarScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      {/* Modal a pantalla completa al tocar una foto */}
+      <Modal
+        visible={Boolean(fullscreenMoment)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFullscreenMoment(null)}
+      >
+        <View style={styles.lightboxBackdrop}>
+          <SafeAreaView style={styles.lightboxSafe}>
+            <View style={styles.lightboxTop}>
+              <View>
+                <Text style={styles.lightboxAuthor}>
+                  {fullscreenMoment?.author?.display_name ?? 'Miembro'}
+                </Text>
+                {fullscreenMoment && (
+                  <Text style={styles.lightboxDate}>
+                    {new Date(fullscreenMoment.created_at).toLocaleString([], {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </Text>
+                )}
+              </View>
+              <Pressable style={styles.lightboxClose} onPress={() => setFullscreenMoment(null)}>
+                <Ionicons name="close" size={22} color={theme.colors.onPhoto} />
+              </Pressable>
+            </View>
+
+            {fullscreenMoment && (
+              <Image
+                source={{ uri: fullscreenMoment.image_url }}
+                style={styles.lightboxImage}
+                resizeMode="contain"
+              />
+            )}
+
+            {fullscreenMoment?.note ? (
+              <Text style={styles.lightboxNote}>{fullscreenMoment.note}</Text>
+            ) : null}
+          </SafeAreaView>
+        </View>
+      </Modal>
+
       <View style={styles.header}>
-        <Text style={styles.title}>Calendario</Text>
-        <TouchableOpacity onPress={() => fetchMonthMoments(true)}>
-          <Ionicons name="refresh" size={20} color={theme.colors.textMuted} />
+        <View>
+          <Text style={styles.title}>Calendario</Text>
+          <Text style={styles.subtitle}>
+            {moments.length === 1 ? '1 recuerdo este mes' : `${moments.length} recuerdos este mes`}
+          </Text>
+        </View>
+
+        <TouchableOpacity
+          style={[styles.iconBtn, showSearch && styles.iconBtnActive]}
+          onPress={() => {
+            Haptics.selectionAsync();
+            setShowSearch((v) => {
+              if (v) setSearchQuery('');
+              return !v;
+            });
+          }}
+        >
+          <Ionicons
+            name={showSearch ? 'close' : 'search-outline'}
+            size={20}
+            color={showSearch ? theme.colors.accent : theme.colors.text}
+          />
         </TouchableOpacity>
       </View>
+
+      {showSearch && (
+        <View style={styles.searchWrap}>
+          <Ionicons name="search-outline" size={17} color={theme.colors.textMuted} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Buscar por nota, voz o etiqueta IA..."
+            placeholderTextColor={theme.colors.textMuted}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            autoFocus
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <Ionicons name="close-circle" size={18} color={theme.colors.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
 
       <View style={styles.selectorWrap}>
         <SpaceSelector spaces={spaces} activeSpaceId={activeSpaceId} onSelect={setActiveSpaceId} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => fetchMonthMoments(true)}
+            tintColor={theme.colors.accent}
+          />
+        }
+      >
         <View style={styles.monthBar}>
           <TouchableOpacity style={styles.navBtn} onPress={() => shiftMonth(-1)}>
-            <Ionicons name="chevron-back" size={20} color={theme.colors.text} />
+            <Ionicons name="chevron-back" size={19} color={theme.colors.text} />
           </TouchableOpacity>
           <Text style={styles.monthLabel}>
             {MONTHS[cursor.month]} {cursor.year}
           </Text>
           <TouchableOpacity style={styles.navBtn} onPress={() => shiftMonth(1)}>
-            <Ionicons name="chevron-forward" size={20} color={theme.colors.text} />
+            <Ionicons name="chevron-forward" size={19} color={theme.colors.text} />
           </TouchableOpacity>
         </View>
 
@@ -195,7 +342,7 @@ export default function CalendarScreen() {
           <View style={styles.grid}>
             {Array.from({ length: 35 }).map((_, i) => (
               <View key={`sk-${i}`} style={styles.dayCell}>
-                <Skeleton width="100%" height={42} borderRadius={10} />
+                <Skeleton width="100%" height={44} borderRadius={12} />
               </View>
             ))}
           </View>
@@ -207,13 +354,22 @@ export default function CalendarScreen() {
               }
               const list = momentsByDay[cell.key] ?? [];
               const cover = list[0];
-              const isSelected = selectedDayKey === cell.key;
+              const isSelected = !isSearching && selectedDayKey === cell.key;
+              const isToday = cell.key === todayKey;
 
               return (
                 <TouchableOpacity
                   key={cell.key}
-                  style={[styles.dayCell, isSelected && styles.dayCellSelected]}
-                  onPress={() => setSelectedDayKey(cell.key)}
+                  style={[
+                    styles.dayCell,
+                    isToday && !cover && styles.dayCellToday,
+                    isSelected && styles.dayCellSelected,
+                  ]}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setSearchQuery('');
+                    setSelectedDayKey(cell.key);
+                  }}
                   activeOpacity={0.8}
                 >
                   {cover ? (
@@ -229,7 +385,7 @@ export default function CalendarScreen() {
                       </View>
                     </>
                   ) : (
-                    <Text style={styles.dayNum}>{cell.day}</Text>
+                    <Text style={[styles.dayNum, isToday && styles.dayNumToday]}>{cell.day}</Text>
                   )}
                 </TouchableOpacity>
               );
@@ -237,25 +393,61 @@ export default function CalendarScreen() {
           </View>
         )}
 
-        {selectedDayKey && (
-          <View style={styles.detailSection}>
-            <Text style={styles.detailTitle}>Momentos del {selectedDayKey}</Text>
-            {selectedMoments.length === 0 ? (
-              <Text style={styles.emptyDay}>No hubo momentos este día.</Text>
-            ) : (
-              selectedMoments.map((m) => (
+        {/* Detalle del día o resultados de búsqueda */}
+        <View style={styles.detailSection}>
+          <Text style={styles.detailTitle}>
+            {isSearching
+              ? `Resultados para "${searchQuery.trim()}"`
+              : selectedDayKey === todayKey
+                ? 'Hoy'
+                : formatReadableDay(selectedDayKey)}
+          </Text>
+
+          {visibleMoments.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <Ionicons name="images-outline" size={26} color={theme.colors.textMuted} />
+              <Text style={styles.emptyDay}>
+                {isSearching
+                  ? 'No encontramos recuerdos con esa búsqueda.'
+                  : 'Sin recuerdos este día todavía.'}
+              </Text>
+            </View>
+          ) : (
+            visibleMoments.map((m) => {
+              const authorName = m.author?.display_name ?? 'Miembro';
+              return (
                 <View key={m.id} style={styles.momentCard}>
                   <View style={styles.momentHeader}>
-                    <Text style={styles.authorName}>{m.author?.display_name ?? 'Miembro'}</Text>
-                    <Text style={styles.momentTime}>
-                      {new Date(m.created_at).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </Text>
+                    <View style={styles.authorRow}>
+                      <View style={styles.miniAvatar}>
+                        <Text style={styles.miniAvatarText}>
+                          {authorName[0]?.toUpperCase() ?? 'M'}
+                        </Text>
+                      </View>
+                      <View>
+                        <Text style={styles.authorName}>{authorName}</Text>
+                        <Text style={styles.momentTime}>
+                          {new Date(m.created_at).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {m.space_challenge_id && (
+                      <View style={styles.challengeTag}>
+                        <Text style={styles.challengeTagText}>🎯 Reto</Text>
+                      </View>
+                    )}
                   </View>
 
-                  <Image source={{ uri: m.image_url }} style={styles.momentPhoto} />
+                  <TouchableOpacity
+                    activeOpacity={0.92}
+                    onPress={() => setFullscreenMoment(m)}
+                  >
+                    <Image source={{ uri: m.image_url }} style={styles.momentPhoto} />
+                  </TouchableOpacity>
 
                   {m.note ? <Text style={styles.momentNote}>{m.note}</Text> : null}
 
@@ -263,13 +455,13 @@ export default function CalendarScreen() {
                     <VoicePlayerButton
                       uri={m.audio_url}
                       styles={styles}
-                      iconColor={theme.colors.text}
+                      iconColor={theme.colors.accent}
                     />
                   ) : null}
 
                   {m.ai_status === 'done' && (m.ai_description || m.ai_transcript) ? (
                     <View style={styles.aiBox}>
-                      <Text style={styles.aiLabel}>✨ Gemini Flash</Text>
+                      <Text style={styles.aiLabel}>✨ Gemini</Text>
                       {m.ai_description ? (
                         <Text style={styles.aiText}>{m.ai_description}</Text>
                       ) : null}
@@ -288,14 +480,14 @@ export default function CalendarScreen() {
                     </View>
                   ) : m.ai_status === 'pending' || m.ai_status === 'processing' ? (
                     <Text style={styles.aiPending}>
-                      ⏳ En cola para análisis y transcripción por lotes...
+                      ✨ Analizando recuerdo en el próximo lote...
                     </Text>
                   ) : null}
                 </View>
-              ))
-            )}
-          </View>
-        )}
+              );
+            })
+          )}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -313,8 +505,37 @@ const createStyles = (theme: MiraTheme) =>
       paddingBottom: 10,
     },
     title: { color: theme.colors.text, fontSize: 28, fontFamily: theme.fonts.extrabold },
+    subtitle: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.regular },
+    iconBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: theme.colors.surfaceAlt,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    iconBtnActive: {
+      backgroundColor: theme.colors.accentSoft,
+    },
+    searchWrap: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      marginHorizontal: 16,
+      marginBottom: 10,
+      backgroundColor: theme.colors.surfaceAlt,
+      borderRadius: theme.radius.md,
+      paddingHorizontal: 14,
+      height: 46,
+    },
+    searchInput: {
+      flex: 1,
+      color: theme.colors.text,
+      fontSize: 14,
+      fontFamily: theme.fonts.regular,
+    },
     selectorWrap: { marginBottom: 8 },
-    scrollContent: { paddingHorizontal: 16, paddingBottom: 32 },
+    scrollContent: { paddingHorizontal: 16, paddingBottom: 28 },
     monthBar: {
       flexDirection: 'row',
       justifyContent: 'space-between',
@@ -322,14 +543,15 @@ const createStyles = (theme: MiraTheme) =>
       marginVertical: 10,
     },
     navBtn: {
-      padding: 8,
-      backgroundColor: theme.colors.surface,
-      borderRadius: theme.radius.full,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
+      width: 36,
+      height: 36,
+      backgroundColor: theme.colors.surfaceAlt,
+      borderRadius: 18,
+      justifyContent: 'center',
+      alignItems: 'center',
     },
     monthLabel: { color: theme.colors.text, fontSize: 17, fontFamily: theme.fonts.bold },
-    weekRow: { flexDirection: 'row', marginBottom: 8 },
+    weekRow: { flexDirection: 'row', marginBottom: 6 },
     weekday: {
       flex: 1,
       textAlign: 'center',
@@ -344,7 +566,10 @@ const createStyles = (theme: MiraTheme) =>
       padding: 3,
       justifyContent: 'center',
       alignItems: 'center',
-      borderRadius: 12,
+      borderRadius: 14,
+    },
+    dayCellToday: {
+      backgroundColor: theme.colors.accentSoft,
     },
     dayCellSelected: {
       borderWidth: 2,
@@ -353,7 +578,7 @@ const createStyles = (theme: MiraTheme) =>
     dayThumb: {
       width: '100%',
       height: '100%',
-      borderRadius: 10,
+      borderRadius: 11,
     },
     dayOverlay: {
       position: 'absolute',
@@ -361,12 +586,13 @@ const createStyles = (theme: MiraTheme) =>
       left: 3,
       right: 3,
       bottom: 3,
-      borderRadius: 10,
+      borderRadius: 11,
       backgroundColor: theme.colors.overlaySoft,
       justifyContent: 'space-between',
       padding: 4,
     },
     dayNum: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.semibold },
+    dayNumToday: { color: theme.colors.accent, fontFamily: theme.fonts.extrabold },
     dayNumLight: { color: theme.colors.onPhoto, fontSize: 12, fontFamily: theme.fonts.extrabold },
     countBadge: {
       alignSelf: 'flex-end',
@@ -376,35 +602,78 @@ const createStyles = (theme: MiraTheme) =>
       paddingVertical: 1,
     },
     countBadgeText: { color: theme.colors.onAccent, fontSize: 10, fontFamily: theme.fonts.extrabold },
-    detailSection: { marginTop: 20, gap: 12 },
-    detailTitle: { color: theme.colors.text, fontSize: 18, fontFamily: theme.fonts.bold },
-    emptyDay: { color: theme.colors.textMuted, fontSize: 14, fontFamily: theme.fonts.regular },
+
+    // Detalle del día
+    detailSection: { marginTop: 22, gap: 12 },
+    detailTitle: { color: theme.colors.text, fontSize: 19, fontFamily: theme.fonts.bold },
+    emptyCard: {
+      backgroundColor: theme.colors.surfaceAlt,
+      borderRadius: theme.radius.lg,
+      padding: 24,
+      alignItems: 'center',
+      gap: 8,
+    },
+    emptyDay: {
+      color: theme.colors.textMuted,
+      fontSize: 14,
+      fontFamily: theme.fonts.regular,
+      textAlign: 'center',
+    },
     momentCard: {
       backgroundColor: theme.colors.surface,
       borderRadius: theme.radius.lg,
       padding: 14,
-      gap: 10,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
+      gap: 12,
     },
-    momentHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    momentHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    authorRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    miniAvatar: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: theme.colors.accentSoft,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    miniAvatarText: {
+      color: theme.colors.accent,
+      fontSize: 14,
+      fontFamily: theme.fonts.extrabold,
+    },
     authorName: { color: theme.colors.text, fontFamily: theme.fonts.bold, fontSize: 15 },
-    momentTime: { color: theme.colors.textMuted, fontFamily: theme.fonts.medium, fontSize: 12 },
-    momentPhoto: { width: '100%', aspectRatio: 4 / 5, borderRadius: theme.radius.md },
-    momentNote: { color: theme.colors.text, fontFamily: theme.fonts.regular, fontSize: 15, lineHeight: 21 },
+    momentTime: { color: theme.colors.textMuted, fontFamily: theme.fonts.regular, fontSize: 12 },
+    challengeTag: {
+      backgroundColor: theme.colors.highlightSoft,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: theme.radius.full,
+    },
+    challengeTagText: {
+      color: theme.colors.highlight,
+      fontSize: 11,
+      fontFamily: theme.fonts.bold,
+    },
+    momentPhoto: { width: '100%', aspectRatio: 4 / 5, borderRadius: 20 },
+    momentNote: { color: theme.colors.text, fontFamily: theme.fonts.regular, fontSize: 15, lineHeight: 22 },
     audioBtn: {
       flexDirection: 'row',
       alignItems: 'center',
       alignSelf: 'flex-start',
-      gap: 6,
-      backgroundColor: theme.colors.surfaceAlt,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
+      gap: 8,
+      backgroundColor: theme.colors.accentSoft,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
       borderRadius: theme.radius.full,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
     },
-    audioBtnText: { color: theme.colors.text, fontSize: 13, fontFamily: theme.fonts.semibold },
+    audioBtnText: { color: theme.colors.accent, fontSize: 13, fontFamily: theme.fonts.bold },
     aiBox: {
       backgroundColor: theme.colors.surfaceAlt,
       borderRadius: theme.radius.md,
@@ -413,7 +682,12 @@ const createStyles = (theme: MiraTheme) =>
     },
     aiLabel: { color: theme.colors.secondary, fontSize: 12, fontFamily: theme.fonts.bold },
     aiText: { color: theme.colors.text, fontSize: 13, fontFamily: theme.fonts.regular, lineHeight: 19 },
-    aiTranscript: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.regular, fontStyle: 'italic' },
+    aiTranscript: {
+      color: theme.colors.textMuted,
+      fontSize: 13,
+      fontFamily: theme.fonts.regular,
+      fontStyle: 'italic',
+    },
     tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
     tag: {
       backgroundColor: theme.colors.secondarySoft,
@@ -423,4 +697,50 @@ const createStyles = (theme: MiraTheme) =>
     },
     tagText: { color: theme.colors.secondary, fontSize: 11, fontFamily: theme.fonts.semibold },
     aiPending: { color: theme.colors.textMuted, fontSize: 12, fontFamily: theme.fonts.regular },
+
+    // Visor a pantalla completa
+    lightboxBackdrop: {
+      flex: 1,
+      backgroundColor: theme.colors.overlayStrong,
+    },
+    lightboxSafe: {
+      flex: 1,
+      justifyContent: 'space-between',
+      padding: 16,
+    },
+    lightboxTop: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    lightboxAuthor: {
+      color: theme.colors.onPhoto,
+      fontSize: 16,
+      fontFamily: theme.fonts.bold,
+    },
+    lightboxDate: {
+      color: theme.colors.onPhotoMuted,
+      fontSize: 12,
+      fontFamily: theme.fonts.regular,
+    },
+    lightboxClose: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: theme.colors.overlayMedium,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    lightboxImage: {
+      flex: 1,
+      marginVertical: 14,
+      borderRadius: 20,
+    },
+    lightboxNote: {
+      color: theme.colors.onPhoto,
+      fontSize: 15,
+      fontFamily: theme.fonts.medium,
+      textAlign: 'center',
+      paddingBottom: 8,
+    },
   });
