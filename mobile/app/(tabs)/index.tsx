@@ -30,6 +30,7 @@ import { useMira } from '../../src/context/MiraContext';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useToast } from '../../src/context/ToastContext';
 import {
+  getChallengeIconName,
   getSpaceColorHex,
   getSpaceIconName,
   type MiraTheme,
@@ -490,8 +491,12 @@ export default function CameraScreen() {
                   onPress={handleToggleChallenge}
                   disabled={uploading}
                 >
+                  <Ionicons
+                    name={getChallengeIconName(activeChallenge.challenge.emoji)}
+                    size={15}
+                    color={linkChallenge ? theme.colors.highlight : theme.colors.text}
+                  />
                   <Text style={styles.chipBtnText}>
-                    {activeChallenge.challenge.emoji}{' '}
                     {linkChallenge ? 'Reto marcado ✓' : activeChallenge.challenge.title}
                   </Text>
                 </TouchableOpacity>
@@ -561,7 +566,11 @@ export default function CameraScreen() {
             onPress={handleToggleChallenge}
             activeOpacity={0.8}
           >
-            <Text style={styles.challengeEmoji}>{activeChallenge.challenge.emoji}</Text>
+            <Ionicons
+              name={getChallengeIconName(activeChallenge.challenge.emoji)}
+              size={15}
+              color={linkChallenge ? theme.colors.highlight : theme.colors.textMuted}
+            />
             <Text
               style={[styles.challengePillText, linkChallenge && styles.challengePillTextActive]}
               numberOfLines={1}
@@ -602,8 +611,13 @@ export default function CameraScreen() {
           {/* Aviso sutil dentro del visor si el reto está activado */}
           {linkChallenge && activeChallenge && (
             <View style={styles.activeChallengeChip} pointerEvents="none">
+              <Ionicons
+                name={getChallengeIconName(activeChallenge.challenge.emoji)}
+                size={13}
+                color={theme.colors.onPhoto}
+              />
               <Text style={styles.activeChallengeChipText} numberOfLines={1}>
-                {activeChallenge.challenge.emoji} {activeChallenge.challenge.title}
+                {activeChallenge.challenge.title}
               </Text>
             </View>
           )}
@@ -815,6 +829,9 @@ const createStyles = (theme: MiraTheme) =>
       left: 12,
       right: 60,
       alignSelf: 'flex-start',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
       backgroundColor: theme.colors.overlayStrong,
       paddingHorizontal: 12,
       paddingVertical: 7,

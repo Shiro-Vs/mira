@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import type { Session } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { registerAndSavePushToken } from '../lib/notifications';
-import { triggerNudgePush } from '../lib/api';
+import { triggerNudgePush, warmUpBackend } from '../lib/api';
 import type { ChallengeDurationType, Profile, Space, SpaceChallenge } from '../types/mira';
 
 interface MiraContextValue {
@@ -243,6 +243,7 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
   );
 
   useEffect(() => {
+    warmUpBackend();
     if (!isSupabaseConfigured) {
       setLoading(false);
       return;

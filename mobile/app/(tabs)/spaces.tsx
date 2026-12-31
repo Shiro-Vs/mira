@@ -21,24 +21,43 @@ import { useMira } from '../../src/context/MiraContext';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useToast } from '../../src/context/ToastContext';
 import {
+  CHALLENGE_ICON_OPTIONS,
+  getChallengeIconName,
   getSpaceColorHex,
   getSpaceIconName,
   SPACE_COLOR_OPTIONS,
   SPACE_ICON_OPTIONS,
+  type ChallengeIconKey,
   type MiraTheme,
   type SpaceColorKey,
   type SpaceIconKey,
 } from '../../src/constants/theme';
-
 import type { ChallengeDurationType } from '../../src/types/mira';
 
 const QUICK_NUDGES = [
-  '¿Qué estás haciendo? 👋',
-  'Manda un Mira 📸',
-  '¡Falta tu reto! 🔥',
+  '¿Qué estás haciendo?',
+  'Manda un Mira',
+  '¡Falta tu reto!',
 ];
 
-const CHALLENGE_EMOJIS = ['🎯', '📸', '☕', '🌅', '🔥', '🍽️', '🎶', '🌙'];
+const SHORT_MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+function formatShortDate(date: Date): string {
+  return `${date.getDate()} ${SHORT_MONTHS[date.getMonth()]}`;
+}
+
+function getDurationPreview(type: ChallengeDurationType): string {
+  const now = new Date();
+  if (type === 'weekly') {
+    const end = new Date(now.getTime() + 7 * 86400000);
+    return `${formatShortDate(now)} → ${formatShortDate(end)}`;
+  }
+  if (type === 'monthly') {
+    const end = new Date(now.getTime() + 30 * 86400000);
+    return `${formatShortDate(now)} → ${formatShortDate(end)}`;
+  }
+  return 'Sin fecha límite';
+}
 
 const DURATION_OPTIONS: Array<{ key: ChallengeDurationType; label: string }> = [
   { key: 'weekly', label: 'Semanal' },
@@ -50,10 +69,10 @@ function formatChallengeDurationLabel(
   durationType: ChallengeDurationType,
   endsAt: string | null
 ): string {
-  if (durationType === 'indefinite' || !endsAt) return 'RETO INDEFINIDO';
-  const daysLeft = Math.max(1, Math.ceil((new Date(endsAt).getTime() - Date.now()) / 86400000));
-  const base = durationType === 'monthly' ? 'RETO MENSUAL' : 'RETO SEMANAL';
-  return `${base} · ${daysLeft}d`;
+  if (durationType === 'indefinite' || !endsAt) return 'SIN FECHA LÍMITE';
+  const end = new Date(endsAt);
+  const base = durationType === 'monthly' ? 'MENSUAL' : 'SEMANAL';
+  return `${base} · HASTA EL ${formatShortDate(end).toUpperCase()}`;
 }
 
 type SheetMode = null | 'add_space' | 'edit_style' | 'edit_challenge';
@@ -96,7 +115,7 @@ export default function SpacesScreen() {
   // Reto
   const [challengeTitle, setChallengeTitle] = useState('');
   const [challengeDesc, setChallengeDesc] = useState('');
-  const [challengeEmoji, setChallengeEmoji] = useState('🎯');
+  const [challengeIcon, setChallengeIcon] = useState<ChallengeIconKey>('sparkles');
   const [challengeDuration, setChallengeDuration] = useState<ChallengeDurationType>('weekly');
 
   const [busy, setBusy] = useState(false);
@@ -114,7 +133,7 @@ export default function SpacesScreen() {
   const openChallengeSheet = () => {
     setChallengeTitle(activeChallenge?.challenge.title ?? '');
     setChallengeDesc(activeChallenge?.challenge.description ?? '');
-    setChallengeEmoji(activeChallenge?.challenge.emoji ?? '🎯');
+    setChallengeIcon(getChallengeIconName(activeChallenge?.challenge.emoji));
     setChallengeDuration(activeChallenge?.duration_type ?? 'weekly');
     setSheet('edit_challenge');
   };
@@ -228,7 +247,7 @@ export default function SpacesScreen() {
         activeSpace.id,
         challengeTitle.trim(),
         challengeDesc.trim(),
-        challengeEmoji,
+        challengeIcon,
         challengeDuration
       );
       setSheet(null);
@@ -439,7 +458,13 @@ export default function SpacesScreen() {
               {activeChallenge ? (
                 <>
                   <View style={styles.challengeTop}>
-                    <Text style={styles.challengeEmoji}>{activeChallenge.challenge.emoji}</Text>
+                    <View style={[styles.challengeIconBadge, { backgroundColor: activeColorHex }]}>
+                      <Ionicons
+                        name={getChallengeIconName(activeChallenge.challenge.emoji)}
+                        size={20}
+                        color={theme.colors.onPhoto}
+                      />
+                    </View>
                     <View style={styles.flex}>
                       <Text style={styles.challengeKicker}>
                         {formatChallengeDurationLabel(
@@ -745,17 +770,29 @@ export default function SpacesScreen() {
                 );
               })}
             </View>
+            <Text style={styles.durationDateHint}>{getDurationPreview(challengeDuration)}</Text>
 
+            <Text style={styles.sectionMini}>Ícono</Text>
             <View style={styles.iconRow}>
-              {CHALLENGE_EMOJIS.map((em) => (
-                <TouchableOpacity
-                  key={em}
-                  style={[styles.numBtn, challengeEmoji === em && styles.numBtnActive]}
-                  onPress={() => setChallengeEmoji(em)}
-                >
-                  <Text style={{ fontSize: 16 }}>{em}</Text>
-                </TouchableOpacity>
-              ))}
+              {CHALLENGE_ICON_OPTIONS.map((ic) => {
+                const selected = challengeIcon === ic;
+                return (
+                  <TouchableOpacity
+                    key={ic}
+                    style={[
+                      styles.iconChoice,
+                      selected && { backgroundColor: activeColorHex },
+                    ]}
+                    onPress={() => setChallengeIcon(ic)}
+                  >
+                    <Ionicons
+                      name={ic}
+                      size={17}
+                      color={selected ? theme.colors.onPhoto : theme.colors.text}
+                    />
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             <TextInput
@@ -901,9 +938,21 @@ const createStyles = (theme: MiraTheme) =>
     },
     nudgeChipText: { color: theme.colors.textMuted, fontSize: 12, fontFamily: theme.fonts.medium },
 
-    // Bloque 2: Reto semanal
+    // Bloque 2: Reto
     challengeTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    challengeEmoji: { fontSize: 30 },
+    challengeIconBadge: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    durationDateHint: {
+      color: theme.colors.accent,
+      fontSize: 12,
+      fontFamily: theme.fonts.semibold,
+      marginTop: -6,
+    },
     challengeKicker: { color: theme.colors.highlight, fontSize: 11, fontFamily: theme.fonts.extrabold },
     challengeTitle: { color: theme.colors.text, fontSize: 17, fontFamily: theme.fonts.bold },
     challengeDesc: {

@@ -158,6 +158,34 @@ export const SPACE_ICON_OPTIONS = [
 
 export type SpaceIconKey = (typeof SPACE_ICON_OPTIONS)[number];
 
+export const CHALLENGE_ICON_OPTIONS = [
+  'camera',
+  'cafe',
+  'sunny',
+  'moon',
+  'flame',
+  'musical-notes',
+  'restaurant',
+  'leaf',
+  'heart',
+  'sparkles',
+  'bicycle',
+  'airplane',
+  'book',
+  'paw',
+  'barbell',
+  'star',
+] as const;
+
+export type ChallengeIconKey = (typeof CHALLENGE_ICON_OPTIONS)[number];
+
+export function getChallengeIconName(key?: string | null): ChallengeIconKey {
+  if (key && (CHALLENGE_ICON_OPTIONS as readonly string[]).includes(key)) {
+    return key as ChallengeIconKey;
+  }
+  return 'sparkles';
+}
+
 export function getSpaceColorHex(key?: string | null): string {
   const found = SPACE_COLOR_OPTIONS.find((c) => c.key === key);
   return found ? found.hex : palette.spaceCoral;

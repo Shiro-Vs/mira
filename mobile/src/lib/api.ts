@@ -2,6 +2,10 @@ import { supabase } from './supabase';
 
 const BACKEND_URL = (process.env.EXPO_PUBLIC_BACKEND_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 
+export function warmUpBackend(): void {
+  fetch(`${BACKEND_URL}/health`).catch(() => {});
+}
+
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -34,7 +38,14 @@ export async function uploadMediaToCloudinary(
   });
 
   if (!signRes.ok) {
-    throw new Error('No se pudo obtener firma de subida del backend');
+    let detail = '';
+    try {
+      const errJson = (await signRes.json()) as { error?: string };
+      detail = errJson.error ? `: ${errJson.error}` : '';
+    } catch {
+      // ignore non-json error
+    }
+    throw new Error(`Backend (${signRes.status})${detail || ': intenta de nuevo en unos segundos'}`);
   }
 
   const signed = (await signRes.json()) as SignedUploadResponse;
@@ -59,7 +70,8 @@ export async function uploadMediaToCloudinary(
   });
 
   if (!uploadRes.ok) {
-    throw new Error('Error subiendo el archivo a Cloudinary');
+    const errText = await uploadRes.text().catch(() => '');
+    throw new Error(`Error subiendo a Cloudinary (${uploadRes.status}): ${errText.slice(0, 120)}`);
   }
 
   const uploaded = (await uploadRes.json()) as { secure_url: string; public_id: string };
