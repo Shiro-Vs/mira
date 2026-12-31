@@ -3,7 +3,10 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
+  Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -23,7 +26,6 @@ import { AudioModule, RecordingPresets, useAudioRecorder } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { SpaceSelector } from '../../src/components/SpaceSelector';
 import { useMira } from '../../src/context/MiraContext';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useToast } from '../../src/context/ToastContext';
@@ -49,6 +51,7 @@ export default function CameraScreen() {
       return () => setIsFocused(false);
     }, [])
   );
+
   const { theme } = useTheme();
   const { showToast } = useToast();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -71,6 +74,7 @@ export default function CameraScreen() {
   const [selectedPresetId, setSelectedPresetId] = useState<string>('1x');
   const [zoom, setZoom] = useState<number>(0);
   const [selectedLens, setSelectedLens] = useState<string | undefined>(undefined);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const [capturedUri, setCapturedUri] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -82,7 +86,6 @@ export default function CameraScreen() {
   const cameraRef = useRef<CameraView>(null);
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
-  // Construye los presets de zoom detectando los lentes reales del teléfono
   const zoomPresets = useMemo<ZoomPreset[]>(() => {
     if (facing === 'front') {
       return [
@@ -149,6 +152,18 @@ export default function CameraScreen() {
     setSelectedLens(undefined);
     setAvailableLenses([]);
     setFacing((f) => (f === 'back' ? 'front' : 'back'));
+  };
+
+  const handleSelectSpace = (id: string) => {
+    Haptics.selectionAsync();
+    setActiveSpaceId(id);
+    setLinkChallenge(false);
+    setPickerOpen(false);
+  };
+
+  const handleToggleChallenge = () => {
+    Haptics.selectionAsync();
+    setLinkChallenge((v) => !v);
   };
 
   const handleCapture = async () => {
@@ -261,6 +276,64 @@ export default function CameraScreen() {
     }
   };
 
+  // Hoja inferior limpia para cambiar de grupo con 1 toque
+  const spacePickerModal = (
+    <Modal
+      visible={pickerOpen}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setPickerOpen(false)}
+    >
+      <Pressable style={styles.sheetBackdrop} onPress={() => setPickerOpen(false)}>
+        <Pressable style={styles.sheetCard} onPress={() => {}}>
+          <View style={styles.sheetHandle} />
+          <Text style={styles.sheetTitle}>¿A qué grupo envías?</Text>
+
+          {spaces.length === 0 ? (
+            <View style={styles.sheetEmpty}>
+              <Text style={styles.sheetEmptyText}>Aún no tienes espacios creados.</Text>
+              <TouchableOpacity
+                style={styles.sheetCreateBtn}
+                onPress={() => {
+                  setPickerOpen(false);
+                  router.push('/(tabs)/spaces');
+                }}
+              >
+                <Text style={styles.sheetCreateBtnText}>Crear o unirte a uno</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <ScrollView style={{ maxHeight: 280 }} contentContainerStyle={{ gap: 8 }}>
+              {spaces.map((sp) => {
+                const selected = sp.id === activeSpaceId;
+                return (
+                  <TouchableOpacity
+                    key={sp.id}
+                    style={[styles.sheetItem, selected && styles.sheetItemActive]}
+                    onPress={() => handleSelectSpace(sp.id)}
+                    activeOpacity={0.8}
+                  >
+                    <View style={styles.sheetItemLeft}>
+                      <Text style={[styles.sheetItemName, selected && styles.sheetItemNameActive]}>
+                        {sp.name}
+                      </Text>
+                      <Text style={styles.sheetItemMeta}>
+                        {sp.members.length} de {sp.max_members} personas
+                      </Text>
+                    </View>
+                    {selected && (
+                      <Ionicons name="checkmark-circle" size={22} color={theme.colors.accent} />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+
   if (!permission) {
     return (
       <View style={styles.center}>
@@ -287,22 +360,28 @@ export default function CameraScreen() {
   if (capturedUri) {
     return (
       <SafeAreaView style={styles.container}>
+        {spacePickerModal}
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={styles.previewTopBar}>
+          <View style={styles.compactHeader}>
             <TouchableOpacity style={styles.toolBtn} onPress={handleReset} disabled={uploading}>
               <Ionicons name="close" size={22} color={theme.colors.text} />
             </TouchableOpacity>
-            <View style={styles.flex}>
-              <SpaceSelector
-                spaces={spaces}
-                activeSpaceId={activeSpaceId}
-                onSelect={setActiveSpaceId}
-                compact
-              />
-            </View>
+
+            <TouchableOpacity
+              style={styles.spacePill}
+              onPress={() => setPickerOpen(true)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.spacePillText} numberOfLines={1}>
+                {activeSpace?.name ?? 'Elegir grupo'}
+              </Text>
+              <Ionicons name="chevron-down" size={16} color={theme.colors.textMuted} />
+            </TouchableOpacity>
+
+            <View style={{ width: 40 }} />
           </View>
 
           <Image source={{ uri: capturedUri }} style={styles.previewImage} resizeMode="cover" />
@@ -351,7 +430,7 @@ export default function CameraScreen() {
               {activeChallenge && (
                 <TouchableOpacity
                   style={[styles.chipBtn, linkChallenge && styles.chipBtnChallenge]}
-                  onPress={() => setLinkChallenge((v) => !v)}
+                  onPress={handleToggleChallenge}
                 >
                   <Text style={styles.chipBtnText}>
                     {activeChallenge.challenge.emoji}{' '}
@@ -388,51 +467,40 @@ export default function CameraScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Cabecera: selector de grupo + reto semanal opcional */}
-      <View style={styles.topHeader}>
-        <View style={styles.destRow}>
-          <Text style={styles.destLabel}>ENVIAR A</Text>
-          {activeSpace ? (
-            <Text style={styles.destSummary} numberOfLines={1}>
-              {activeSpace.name}
-              {linkChallenge && activeChallenge
-                ? ` · ${activeChallenge.challenge.emoji} Reto`
-                : ''}
-            </Text>
-          ) : null}
-        </View>
+      {spacePickerModal}
 
-        <SpaceSelector
-          spaces={spaces}
-          activeSpaceId={activeSpaceId}
-          onSelect={(id) => {
-            setActiveSpaceId(id);
-            setLinkChallenge(false);
-          }}
-        />
+      {/* Una sola fila compacta y minimalista: [ Grupo ▾ ] + [ 🎯 Reto ] */}
+      <View style={styles.compactHeader}>
+        <TouchableOpacity
+          style={styles.spacePill}
+          onPress={() => setPickerOpen(true)}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="people-outline" size={16} color={theme.colors.accent} />
+          <Text style={styles.spacePillText} numberOfLines={1}>
+            {activeSpace?.name ?? 'Elegir grupo'}
+          </Text>
+          <Ionicons name="chevron-down" size={15} color={theme.colors.textMuted} />
+        </TouchableOpacity>
 
         {activeChallenge && (
           <TouchableOpacity
-            style={[styles.challengeToggle, linkChallenge && styles.challengeToggleActive]}
-            onPress={() => {
-              Haptics.selectionAsync();
-              setLinkChallenge((v) => !v);
-            }}
+            style={[styles.challengePill, linkChallenge && styles.challengePillActive]}
+            onPress={handleToggleChallenge}
             activeOpacity={0.8}
           >
-            <Text style={styles.challengeToggleText} numberOfLines={1}>
-              {activeChallenge.challenge.emoji} {activeChallenge.challenge.title}
+            <Text style={styles.challengeEmoji}>{activeChallenge.challenge.emoji}</Text>
+            <Text
+              style={[styles.challengePillText, linkChallenge && styles.challengePillTextActive]}
+              numberOfLines={1}
+            >
+              {linkChallenge ? 'Reto ✓' : 'Reto'}
             </Text>
-            <Ionicons
-              name={linkChallenge ? 'checkmark-circle' : 'add-circle-outline'}
-              size={17}
-              color={linkChallenge ? theme.colors.highlight : theme.colors.textMuted}
-            />
           </TouchableOpacity>
         )}
       </View>
 
-      {/* Visor enmarcado con bordes redondeados */}
+      {/* Visor enmarcado amplio con bordes redondeados */}
       <View style={styles.frameWrap}>
         <View style={styles.cameraFrame}>
           {isFocused ? (
@@ -459,7 +527,16 @@ export default function CameraScreen() {
             </View>
           )}
 
-          {/* Controles discretos dentro del visor: grilla arriba y zoom abajo */}
+          {/* Aviso sutil dentro del visor si el reto está activado */}
+          {linkChallenge && activeChallenge && (
+            <View style={styles.activeChallengeChip} pointerEvents="none">
+              <Text style={styles.activeChallengeChipText} numberOfLines={1}>
+                {activeChallenge.challenge.emoji} {activeChallenge.challenge.title}
+              </Text>
+            </View>
+          )}
+
+          {/* Grilla arriba a la derecha */}
           <View style={styles.frameTopControls} pointerEvents="box-none">
             <TouchableOpacity
               style={[styles.frameMiniBtn, showGrid && styles.frameMiniBtnActive]}
@@ -476,6 +553,7 @@ export default function CameraScreen() {
             </TouchableOpacity>
           </View>
 
+          {/* Zoom abajo centrado */}
           <View style={styles.zoomBarWrap} pointerEvents="box-none">
             <View style={styles.zoomBar}>
               {zoomPresets.map((preset) => {
@@ -552,52 +630,55 @@ const createStyles = (theme: MiraTheme) =>
     },
     primaryBtnText: { color: theme.colors.onAccent, fontFamily: theme.fonts.bold, fontSize: 15 },
 
-    // Cabecera superior
-    topHeader: {
-      paddingTop: 6,
-      paddingBottom: 10,
-      gap: 8,
-    },
-    destRow: {
+    // Cabecera compacta de 1 sola fila
+    compactHeader: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 20,
+      paddingHorizontal: 16,
+      paddingTop: 8,
+      paddingBottom: 12,
+      gap: 10,
     },
-    destLabel: {
-      color: theme.colors.textMuted,
-      fontSize: 11,
-      fontFamily: theme.fonts.bold,
-      letterSpacing: 1.2,
-    },
-    destSummary: {
-      color: theme.colors.text,
-      fontSize: 13,
-      fontFamily: theme.fonts.semibold,
-      maxWidth: '70%',
-    },
-    challengeToggle: {
+    spacePill: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      marginHorizontal: 16,
+      gap: 7,
+      backgroundColor: theme.colors.surfaceAlt,
       paddingHorizontal: 14,
-      paddingVertical: 9,
+      height: 40,
       borderRadius: theme.radius.full,
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      gap: 8,
+      maxWidth: '68%',
     },
-    challengeToggleActive: {
+    spacePillText: {
+      color: theme.colors.text,
+      fontSize: 14,
+      fontFamily: theme.fonts.bold,
+      flexShrink: 1,
+    },
+    challengePill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: theme.colors.surfaceAlt,
+      paddingHorizontal: 13,
+      height: 40,
+      borderRadius: theme.radius.full,
+    },
+    challengePillActive: {
       backgroundColor: theme.colors.highlightSoft,
+      borderWidth: 1,
       borderColor: theme.colors.highlight,
     },
-    challengeToggleText: {
-      color: theme.colors.text,
+    challengeEmoji: { fontSize: 15 },
+    challengePillText: {
+      color: theme.colors.textMuted,
       fontSize: 13,
       fontFamily: theme.fonts.semibold,
-      flex: 1,
+    },
+    challengePillTextActive: {
+      color: theme.colors.highlight,
+      fontFamily: theme.fonts.bold,
     },
 
     // Visor enmarcado
@@ -637,6 +718,22 @@ const createStyles = (theme: MiraTheme) =>
       right: 0,
       height: 1,
       backgroundColor: theme.colors.overlayBorder,
+    },
+    activeChallengeChip: {
+      position: 'absolute',
+      top: 12,
+      left: 12,
+      right: 60,
+      alignSelf: 'flex-start',
+      backgroundColor: theme.colors.overlayStrong,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: theme.radius.full,
+    },
+    activeChallengeChipText: {
+      color: theme.colors.onPhoto,
+      fontSize: 12,
+      fontFamily: theme.fonts.semibold,
     },
     frameTopControls: {
       position: 'absolute',
@@ -696,22 +793,19 @@ const createStyles = (theme: MiraTheme) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-evenly',
-      paddingVertical: 18,
+      paddingVertical: 16,
       paddingHorizontal: 24,
     },
     actionBtn: {
       width: 48,
       height: 48,
       borderRadius: 24,
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surfaceAlt,
       justifyContent: 'center',
       alignItems: 'center',
     },
     actionBtnActive: {
       backgroundColor: theme.colors.highlightSoft,
-      borderColor: theme.colors.highlight,
     },
     flashAutoTag: {
       position: 'absolute',
@@ -738,21 +832,83 @@ const createStyles = (theme: MiraTheme) =>
       backgroundColor: theme.colors.accent,
     },
 
-    // Vista previa después de tomar la foto
-    previewTopBar: {
+    // Hoja inferior (selector de grupo)
+    sheetBackdrop: {
+      flex: 1,
+      backgroundColor: theme.colors.overlayMedium,
+      justifyContent: 'flex-end',
+    },
+    sheetCard: {
+      backgroundColor: theme.colors.surface,
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      paddingBottom: 30,
+      gap: 14,
+    },
+    sheetHandle: {
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: theme.colors.border,
+      alignSelf: 'center',
+    },
+    sheetTitle: {
+      color: theme.colors.text,
+      fontSize: 18,
+      fontFamily: theme.fonts.bold,
+    },
+    sheetItem: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-      gap: 8,
+      justifyContent: 'space-between',
+      backgroundColor: theme.colors.surfaceAlt,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      borderRadius: theme.radius.md,
     },
+    sheetItemActive: {
+      backgroundColor: theme.colors.accentSoft,
+    },
+    sheetItemLeft: { gap: 2 },
+    sheetItemName: {
+      color: theme.colors.text,
+      fontSize: 15,
+      fontFamily: theme.fonts.bold,
+    },
+    sheetItemNameActive: {
+      color: theme.colors.accent,
+    },
+    sheetItemMeta: {
+      color: theme.colors.textMuted,
+      fontSize: 12,
+      fontFamily: theme.fonts.regular,
+    },
+    sheetEmpty: { alignItems: 'center', gap: 12, paddingVertical: 16 },
+    sheetEmptyText: {
+      color: theme.colors.textMuted,
+      fontSize: 14,
+      fontFamily: theme.fonts.regular,
+    },
+    sheetCreateBtn: {
+      backgroundColor: theme.colors.accent,
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+      borderRadius: theme.radius.full,
+    },
+    sheetCreateBtnText: {
+      color: theme.colors.onAccent,
+      fontSize: 14,
+      fontFamily: theme.fonts.bold,
+    },
+
+    // Vista previa después de tomar la foto
     toolBtn: {
       width: 40,
       height: 40,
       borderRadius: 20,
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surfaceAlt,
       justifyContent: 'center',
       alignItems: 'center',
     },
