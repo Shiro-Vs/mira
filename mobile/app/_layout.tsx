@@ -3,6 +3,14 @@ import { ActivityIndicator, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
+import {
+  useFonts,
+  Outfit_400Regular,
+  Outfit_500Medium,
+  Outfit_600SemiBold,
+  Outfit_700Bold,
+  Outfit_800ExtraBold,
+} from '@expo-google-fonts/outfit';
 import { MiraProvider, useMira } from '../src/context/MiraContext';
 import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
 import { UpdateBanner } from '../src/components/UpdateBanner';
@@ -10,6 +18,13 @@ import { UpdateBanner } from '../src/components/UpdateBanner';
 function RootNavigator() {
   const { session, loading, setActiveSpaceId } = useMira();
   const { theme, isDark } = useTheme();
+  const [fontsLoaded] = useFonts({
+    Outfit_400Regular,
+    Outfit_500Medium,
+    Outfit_600SemiBold,
+    Outfit_700Bold,
+    Outfit_800ExtraBold,
+  });
   const segments = useSegments();
   const router = useRouter();
 
@@ -42,7 +57,7 @@ function RootNavigator() {
     return () => sub.remove();
   }, [router, setActiveSpaceId]);
 
-  if (loading) {
+  if (loading || !fontsLoaded) {
     return (
       <View style={{ flex: 1, backgroundColor: theme.colors.bg, justifyContent: 'center', alignItems: 'center' }}>
         <ActivityIndicator size="large" color={theme.colors.accent} />

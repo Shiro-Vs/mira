@@ -173,13 +173,14 @@ const createStyles = (theme: MiraTheme) =>
     },
     brand: {
       color: theme.colors.text,
-      fontSize: 44,
-      fontWeight: '800',
+      fontSize: 46,
+      fontFamily: theme.fonts.extrabold,
       letterSpacing: -1.5,
     },
     subtitle: {
       color: theme.colors.textMuted,
       fontSize: 15,
+      fontFamily: theme.fonts.regular,
       lineHeight: 22,
     },
     warningBox: {
@@ -209,6 +210,7 @@ const createStyles = (theme: MiraTheme) =>
       paddingHorizontal: 14,
       paddingVertical: 14,
       fontSize: 15,
+      fontFamily: theme.fonts.regular,
       borderWidth: 1,
       borderColor: theme.colors.border,
     },
@@ -224,7 +226,7 @@ const createStyles = (theme: MiraTheme) =>
     },
     buttonText: {
       color: theme.colors.onAccent,
-      fontWeight: '700',
+      fontFamily: theme.fonts.bold,
       fontSize: 16,
     },
     switchBtn: {
@@ -233,6 +235,7 @@ const createStyles = (theme: MiraTheme) =>
     },
     switchText: {
       color: theme.colors.textMuted,
+      fontFamily: theme.fonts.medium,
       fontSize: 14,
     },
   });

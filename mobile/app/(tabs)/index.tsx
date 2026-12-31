@@ -323,8 +323,8 @@ const createStyles = (theme: MiraTheme) =>
       padding: 28,
       gap: 12,
     },
-    permTitle: { color: theme.colors.text, fontSize: 22, fontWeight: '700' },
-    permText: { color: theme.colors.textMuted, textAlign: 'center', fontSize: 15, lineHeight: 22 },
+    permTitle: { color: theme.colors.text, fontSize: 22, fontFamily: theme.fonts.bold },
+    permText: { color: theme.colors.textMuted, textAlign: 'center', fontSize: 15, fontFamily: theme.fonts.regular, lineHeight: 22 },
     primaryBtn: {
       backgroundColor: theme.colors.accent,
       paddingHorizontal: 24,
@@ -332,7 +332,7 @@ const createStyles = (theme: MiraTheme) =>
       borderRadius: theme.radius.full,
       marginTop: 8,
     },
-    primaryBtnText: { color: theme.colors.onAccent, fontWeight: '700', fontSize: 15 },
+    primaryBtnText: { color: theme.colors.onAccent, fontFamily: theme.fonts.bold, fontSize: 15 },
     camera: { flex: 1 },
     cameraOverlay: {
       flex: 1,
@@ -380,7 +380,7 @@ const createStyles = (theme: MiraTheme) =>
     challengeBannerText: {
       color: theme.colors.onPhoto,
       fontSize: 13,
-      fontWeight: '600',
+      fontFamily: theme.fonts.semibold,
     },
     shutterOuter: {
       width: 78,
@@ -421,6 +421,7 @@ const createStyles = (theme: MiraTheme) =>
       paddingHorizontal: 14,
       paddingVertical: 12,
       fontSize: 15,
+      fontFamily: theme.fonts.regular,
       borderWidth: 1,
       borderColor: theme.colors.border,
     },
@@ -455,7 +456,7 @@ const createStyles = (theme: MiraTheme) =>
     chipBtnText: {
       color: theme.colors.text,
       fontSize: 13,
-      fontWeight: '600',
+      fontFamily: theme.fonts.semibold,
     },
     chipBtnTextOnDark: {
       color: theme.colors.onPhoto,
@@ -474,7 +475,7 @@ const createStyles = (theme: MiraTheme) =>
     },
     sendBtnText: {
       color: theme.colors.onAccent,
-      fontWeight: '700',
+      fontFamily: theme.fonts.bold,
       fontSize: 16,
     },
   });

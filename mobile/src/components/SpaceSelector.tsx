@@ -86,7 +86,7 @@ const createStyles = (theme: MiraTheme, onCamera: boolean) =>
     pillText: {
       color: onCamera ? theme.colors.onPhoto : theme.colors.text,
       fontSize: 13,
-      fontWeight: '600',
+      fontFamily: theme.fonts.semibold,
       maxWidth: 140,
     },
     pillTextSelected: {
@@ -95,7 +95,7 @@ const createStyles = (theme: MiraTheme, onCamera: boolean) =>
     countText: {
       color: onCamera ? theme.colors.onPhotoMuted : theme.colors.textMuted,
       fontSize: 11,
-      fontWeight: '600',
+      fontFamily: theme.fonts.semibold,
     },
     countTextSelected: {
       color: theme.colors.onAccent,
@@ -113,5 +113,6 @@ const createStyles = (theme: MiraTheme, onCamera: boolean) =>
     emptyText: {
       color: onCamera ? theme.colors.onPhotoMuted : theme.colors.textMuted,
       fontSize: 12,
+      fontFamily: theme.fonts.medium,
     },
   });

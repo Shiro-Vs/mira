@@ -88,6 +88,13 @@ export interface MiraTheme {
     lg: number;
     full: number;
   };
+  fonts: {
+    regular: string;
+    medium: string;
+    semibold: string;
+    bold: string;
+    extrabold: string;
+  };
 }
 
 const sharedRadius = {
@@ -95,6 +102,14 @@ const sharedRadius = {
   md: 16,
   lg: 24,
   full: 999,
+};
+
+const sharedFonts = {
+  regular: 'Outfit_400Regular',
+  medium: 'Outfit_500Medium',
+  semibold: 'Outfit_600SemiBold',
+  bold: 'Outfit_700Bold',
+  extrabold: 'Outfit_800ExtraBold',
 };
 
 export const lightTheme: MiraTheme = {
@@ -124,6 +139,7 @@ export const lightTheme: MiraTheme = {
     onPhotoMuted: palette.onPhotoMuted,
   },
   radius: sharedRadius,
+  fonts: sharedFonts,
 };
 
 export const darkTheme: MiraTheme = {
@@ -153,4 +169,5 @@ export const darkTheme: MiraTheme = {
     onPhotoMuted: palette.onPhotoMuted,
   },
   radius: sharedRadius,
+  fonts: sharedFonts,
 };

@@ -117,7 +117,7 @@ const createStyles = (theme: MiraTheme) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: theme.colors.bg },
     container: { flex: 1, padding: 20, gap: 16 },
-    title: { color: theme.colors.text, fontSize: 26, fontWeight: '800' },
+    title: { color: theme.colors.text, fontSize: 28, fontFamily: theme.fonts.extrabold },
     card: {
       backgroundColor: theme.colors.surface,
       borderRadius: theme.radius.lg,
@@ -138,9 +138,9 @@ const createStyles = (theme: MiraTheme) =>
       alignItems: 'center',
       marginBottom: 4,
     },
-    avatarLetter: { color: theme.colors.accent, fontSize: 28, fontWeight: '800' },
-    name: { color: theme.colors.text, fontSize: 20, fontWeight: '700' },
-    email: { color: theme.colors.textMuted, fontSize: 14 },
+    avatarLetter: { color: theme.colors.accent, fontSize: 28, fontFamily: theme.fonts.extrabold },
+    name: { color: theme.colors.text, fontSize: 20, fontFamily: theme.fonts.bold },
+    email: { color: theme.colors.textMuted, fontSize: 14, fontFamily: theme.fonts.regular },
     statsRow: {
       flexDirection: 'row',
       gap: 12,
@@ -154,8 +154,8 @@ const createStyles = (theme: MiraTheme) =>
       padding: 12,
       alignItems: 'center',
     },
-    statNum: { color: theme.colors.text, fontSize: 16, fontWeight: '800' },
-    statLabel: { color: theme.colors.textMuted, fontSize: 12, marginTop: 2 },
+    statNum: { color: theme.colors.text, fontSize: 16, fontFamily: theme.fonts.extrabold },
+    statLabel: { color: theme.colors.textMuted, fontSize: 12, fontFamily: theme.fonts.medium, marginTop: 2 },
     themeCard: {
       backgroundColor: theme.colors.surface,
       borderRadius: theme.radius.lg,
@@ -164,7 +164,7 @@ const createStyles = (theme: MiraTheme) =>
       borderWidth: 1,
       borderColor: theme.colors.border,
     },
-    sectionLabel: { color: theme.colors.textMuted, fontSize: 12, fontWeight: '700' },
+    sectionLabel: { color: theme.colors.textMuted, fontSize: 12, fontFamily: theme.fonts.bold },
     segmented: {
       flexDirection: 'row',
       gap: 8,
@@ -185,7 +185,7 @@ const createStyles = (theme: MiraTheme) =>
       backgroundColor: theme.colors.accent,
       borderColor: theme.colors.accent,
     },
-    segmentText: { color: theme.colors.textMuted, fontSize: 13, fontWeight: '700' },
+    segmentText: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.bold },
     segmentTextSelected: { color: theme.colors.onAccent },
     updateBtn: {
       flexDirection: 'row',
@@ -198,7 +198,7 @@ const createStyles = (theme: MiraTheme) =>
       borderWidth: 1,
       borderColor: theme.colors.border,
     },
-    updateText: { color: theme.colors.accent, fontWeight: '700', fontSize: 15 },
+    updateText: { color: theme.colors.accent, fontFamily: theme.fonts.bold, fontSize: 15 },
     logoutBtn: {
       flexDirection: 'row',
       justifyContent: 'center',
@@ -210,5 +210,5 @@ const createStyles = (theme: MiraTheme) =>
       borderWidth: 1,
       borderColor: theme.colors.border,
     },
-    logoutText: { color: theme.colors.danger, fontWeight: '700', fontSize: 15 },
+    logoutText: { color: theme.colors.danger, fontFamily: theme.fonts.bold, fontSize: 15 },
   });

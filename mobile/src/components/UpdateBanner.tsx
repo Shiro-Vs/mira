@@ -69,7 +69,7 @@ const createStyles = (theme: MiraTheme) =>
     text: {
       color: theme.colors.text,
       fontSize: 13,
-      fontWeight: '600',
+      fontFamily: theme.fonts.semibold,
       flex: 1,
     },
     btn: {
@@ -83,6 +83,6 @@ const createStyles = (theme: MiraTheme) =>
     btnText: {
       color: theme.colors.onAccent,
       fontSize: 12,
-      fontWeight: '700',
+      fontFamily: theme.fonts.bold,
     },
   });
