@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -77,14 +77,27 @@ export default function CameraScreen() {
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const [capturedUri, setCapturedUri] = useState<string | null>(null);
+  const [capturing, setCapturing] = useState(false);
   const [note, setNote] = useState('');
   const [audioUri, setAudioUri] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
   const [linkChallenge, setLinkChallenge] = useState(false);
   const [uploading, setUploading] = useState(false);
 
   const cameraRef = useRef<CameraView>(null);
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+
+  useEffect(() => {
+    if (!isRecording) {
+      setRecordSeconds(0);
+      return;
+    }
+    const interval = setInterval(() => {
+      setRecordSeconds((s) => s + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [isRecording]);
 
   const zoomPresets = useMemo<ZoomPreset[]>(() => {
     if (facing === 'front') {
@@ -137,6 +150,7 @@ export default function CameraScreen() {
   };
 
   const handleCycleFlash = async () => {
+    if (facing === 'front') return;
     await Haptics.selectionAsync();
     setFlash((prev) => {
       const idx = FLASH_CYCLE.indexOf(prev);
@@ -167,7 +181,8 @@ export default function CameraScreen() {
   };
 
   const handleCapture = async () => {
-    if (!cameraRef.current) return;
+    if (!cameraRef.current || capturing) return;
+    setCapturing(true);
     try {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
@@ -176,6 +191,8 @@ export default function CameraScreen() {
       }
     } catch {
       showToast({ type: 'error', title: 'No se pudo tomar la foto' });
+    } finally {
+      setCapturing(false);
     }
   };
 
@@ -209,10 +226,24 @@ export default function CameraScreen() {
     }
   };
 
-  const handleReset = () => {
+  const handleReset = async () => {
+    if (isRecording) {
+      try {
+        await audioRecorder.stop();
+      } catch {
+        // ignore stop errors on discard
+      }
+      setIsRecording(false);
+    }
     setCapturedUri(null);
     setNote('');
     setAudioUri(null);
+  };
+
+  const formatTimer = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
   };
 
   const handleSendMoment = async () => {
@@ -394,6 +425,7 @@ export default function CameraScreen() {
               value={note}
               onChangeText={setNote}
               maxLength={180}
+              editable={!uploading}
             />
 
             <View style={styles.composerActions}>
@@ -404,6 +436,7 @@ export default function CameraScreen() {
                   audioUri && !isRecording && styles.chipBtnActive,
                 ]}
                 onPress={handleToggleVoiceRecord}
+                disabled={uploading}
               >
                 <Ionicons
                   name={isRecording ? 'stop' : audioUri ? 'checkmark-circle' : 'mic'}
@@ -423,14 +456,29 @@ export default function CameraScreen() {
                     audioUri && !isRecording && styles.chipBtnTextSuccess,
                   ]}
                 >
-                  {isRecording ? 'Detener audio' : audioUri ? 'Voz lista' : 'Nota de voz'}
+                  {isRecording
+                    ? `Detener · ${formatTimer(recordSeconds)}`
+                    : audioUri
+                      ? 'Voz lista'
+                      : 'Nota de voz'}
                 </Text>
               </TouchableOpacity>
+
+              {audioUri && !isRecording && !uploading && (
+                <TouchableOpacity
+                  style={styles.chipBtn}
+                  onPress={() => setAudioUri(null)}
+                  accessibilityLabel="Borrar nota de voz"
+                >
+                  <Ionicons name="trash-outline" size={16} color={theme.colors.textMuted} />
+                </TouchableOpacity>
+              )}
 
               {activeChallenge && (
                 <TouchableOpacity
                   style={[styles.chipBtn, linkChallenge && styles.chipBtnChallenge]}
                   onPress={handleToggleChallenge}
+                  disabled={uploading}
                 >
                   <Text style={styles.chipBtnText}>
                     {activeChallenge.challenge.emoji}{' '}
@@ -441,12 +489,15 @@ export default function CameraScreen() {
             </View>
 
             <TouchableOpacity
-              style={[styles.sendBtn, uploading && { opacity: 0.65 }]}
+              style={[styles.sendBtn, (uploading || isRecording) && { opacity: 0.65 }]}
               onPress={handleSendMoment}
-              disabled={uploading}
+              disabled={uploading || isRecording}
             >
               {uploading ? (
-                <ActivityIndicator color={theme.colors.onAccent} />
+                <>
+                  <ActivityIndicator color={theme.colors.onAccent} />
+                  <Text style={styles.sendBtnText}>Subiendo...</Text>
+                </>
               ) : (
                 <>
                   <Ionicons name="paper-plane" size={18} color={theme.colors.onAccent} />
@@ -578,22 +629,32 @@ export default function CameraScreen() {
       {/* Barra inferior minimalista: Flash · Disparador · Voltear */}
       <View style={styles.bottomBar}>
         <TouchableOpacity
-          style={[styles.actionBtn, flash !== 'off' && styles.actionBtnActive]}
+          style={[
+            styles.actionBtn,
+            flash !== 'off' && facing === 'back' && styles.actionBtnActive,
+            facing === 'front' && { opacity: 0.4 },
+          ]}
           onPress={handleCycleFlash}
+          disabled={facing === 'front'}
         >
           <Ionicons
-            name={flashIcon}
+            name={facing === 'front' ? 'flash-off-outline' : flashIcon}
             size={22}
-            color={flash !== 'off' ? theme.colors.highlight : theme.colors.text}
+            color={flash !== 'off' && facing === 'back' ? theme.colors.highlight : theme.colors.text}
           />
-          {flash === 'auto' && <Text style={styles.flashAutoTag}>A</Text>}
+          {flash === 'auto' && facing === 'back' && <Text style={styles.flashAutoTag}>A</Text>}
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.shutterOuter} onPress={handleCapture} activeOpacity={0.82}>
+        <TouchableOpacity
+          style={[styles.shutterOuter, capturing && { opacity: 0.6 }]}
+          onPress={handleCapture}
+          disabled={capturing}
+          activeOpacity={0.82}
+        >
           <View style={styles.shutterInner} />
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.actionBtn} onPress={handleFlipCamera}>
+        <TouchableOpacity style={styles.actionBtn} onPress={handleFlipCamera} disabled={capturing}>
           <Ionicons name="camera-reverse-outline" size={23} color={theme.colors.text} />
         </TouchableOpacity>
       </View>
