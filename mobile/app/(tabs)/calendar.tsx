@@ -567,12 +567,13 @@ const createStyles = (theme: MiraTheme) =>
       justifyContent: 'center',
       alignItems: 'center',
       borderRadius: 14,
+      borderWidth: 2,
+      borderColor: theme.colors.bg,
     },
     dayCellToday: {
       backgroundColor: theme.colors.accentSoft,
     },
     dayCellSelected: {
-      borderWidth: 2,
       borderColor: theme.colors.accent,
     },
     dayThumb: {
