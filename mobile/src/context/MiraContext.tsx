@@ -41,7 +41,9 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [activeSpaceId, setActiveSpaceIdState] = useState<string | null>(null);
-  const [activeChallenge, setActiveChallenge] = useState<SpaceChallenge | null>(null);
+  const [challengesBySpaceId, setChallengesBySpaceId] = useState<
+    Record<string, SpaceChallenge | null>
+  >({});
   const [loading, setLoading] = useState(true);
   const [spacesLoading, setSpacesLoading] = useState(false);
 
@@ -57,9 +59,72 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const loadAllChallengesForSpaces = useCallback(async (spaceIds: string[]) => {
+    if (!isSupabaseConfigured || spaceIds.length === 0) {
+      setChallengesBySpaceId({});
+      return;
+    }
+
+    const weekStart = getWeekStartIso();
+    const { data: rows } = await supabase
+      .from('space_challenges')
+      .select(
+        `
+        id, space_id, week_start, title, description, emoji,
+        creator:profiles!space_challenges_created_by_fkey ( display_name ),
+        challenge:challenges ( id, title, description, emoji )
+      `
+      )
+      .in('space_id', spaceIds)
+      .eq('week_start', weekStart);
+
+    const scIds = (rows ?? []).map((r) => r.id as string);
+    const completedMap: Record<string, Set<string>> = {};
+
+    if (scIds.length > 0) {
+      const { data: momentsRows } = await supabase
+        .from('moments')
+        .select('space_challenge_id, author_id')
+        .in('space_challenge_id', scIds);
+
+      for (const m of momentsRows ?? []) {
+        const scId = m.space_challenge_id as string;
+        if (!completedMap[scId]) completedMap[scId] = new Set();
+        completedMap[scId].add(m.author_id as string);
+      }
+    }
+
+    const nextMap: Record<string, SpaceChallenge | null> = {};
+    for (const id of spaceIds) nextMap[id] = null;
+
+    for (const sc of rows ?? []) {
+      const fallback = Array.isArray(sc.challenge) ? sc.challenge[0] : sc.challenge;
+      const resolvedTitle = (sc.title as string | null) ?? fallback?.title;
+      if (!resolvedTitle) continue;
+      const creator = Array.isArray(sc.creator) ? sc.creator[0] : sc.creator;
+
+      nextMap[sc.space_id as string] = {
+        id: sc.id as string,
+        space_id: sc.space_id as string,
+        week_start: sc.week_start as string,
+        createdByName: (creator as { display_name?: string } | null)?.display_name ?? null,
+        challenge: {
+          id: fallback?.id,
+          title: resolvedTitle,
+          description: (sc.description as string | null) ?? fallback?.description ?? '',
+          emoji: (sc.emoji as string | null) ?? fallback?.emoji ?? '🎯',
+        },
+        completedByUserIds: Array.from(completedMap[sc.id as string] ?? []),
+      };
+    }
+
+    setChallengesBySpaceId(nextMap);
+  }, []);
+
   const refreshSpaces = useCallback(async () => {
     if (!isSupabaseConfigured) {
       setSpaces([]);
+      setChallengesBySpaceId({});
       return;
     }
 
@@ -105,18 +170,18 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
         if (prev && formatted.some((s) => s.id === prev)) return prev;
         return formatted[0]?.id ?? null;
       });
+
+      // Pre-cargar retos de todos los espacios en 1 sola consulta para cambio instantáneo (0ms)
+      await loadAllChallengesForSpaces(formatted.map((s) => s.id));
     } finally {
       setSpacesLoading(false);
     }
-  }, []);
+  }, [loadAllChallengesForSpaces]);
 
   const refreshActiveChallenge = useCallback(
     async (targetSpaceId?: string) => {
       const spaceId = targetSpaceId ?? activeSpaceId;
-      if (!spaceId || !isSupabaseConfigured) {
-        setActiveChallenge(null);
-        return;
-      }
+      if (!spaceId || !isSupabaseConfigured) return;
 
       const weekStart = getWeekStartIso();
       const { data: sc } = await supabase
@@ -133,14 +198,14 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
         .maybeSingle();
 
       if (!sc) {
-        setActiveChallenge(null);
+        setChallengesBySpaceId((prev) => ({ ...prev, [spaceId]: null }));
         return;
       }
 
       const fallback = Array.isArray(sc.challenge) ? sc.challenge[0] : sc.challenge;
       const resolvedTitle = (sc.title as string | null) ?? fallback?.title;
       if (!resolvedTitle) {
-        setActiveChallenge(null);
+        setChallengesBySpaceId((prev) => ({ ...prev, [spaceId]: null }));
         return;
       }
 
@@ -155,19 +220,22 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
         new Set((completedMoments ?? []).map((m) => m.author_id as string))
       );
 
-      setActiveChallenge({
-        id: sc.id,
-        space_id: sc.space_id,
-        week_start: sc.week_start,
-        createdByName: (creator as { display_name?: string } | null)?.display_name ?? null,
-        challenge: {
-          id: fallback?.id,
-          title: resolvedTitle,
-          description: (sc.description as string | null) ?? fallback?.description ?? '',
-          emoji: (sc.emoji as string | null) ?? fallback?.emoji ?? '🎯',
+      setChallengesBySpaceId((prev) => ({
+        ...prev,
+        [spaceId]: {
+          id: sc.id,
+          space_id: sc.space_id,
+          week_start: sc.week_start,
+          createdByName: (creator as { display_name?: string } | null)?.display_name ?? null,
+          challenge: {
+            id: fallback?.id,
+            title: resolvedTitle,
+            description: (sc.description as string | null) ?? fallback?.description ?? '',
+            emoji: (sc.emoji as string | null) ?? fallback?.emoji ?? '🎯',
+          },
+          completedByUserIds: uniqueAuthors,
         },
-        completedByUserIds: uniqueAuthors,
-      });
+      }));
     },
     [activeSpaceId]
   );
@@ -201,17 +269,9 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
       setProfile(null);
       setSpaces([]);
       setActiveSpaceIdState(null);
-      setActiveChallenge(null);
+      setChallengesBySpaceId({});
     }
   }, [session?.user?.id, loadProfile, refreshSpaces]);
-
-  useEffect(() => {
-    if (activeSpaceId) {
-      refreshActiveChallenge(activeSpaceId);
-    } else {
-      setActiveChallenge(null);
-    }
-  }, [activeSpaceId, refreshActiveChallenge]);
 
   const setActiveSpaceId = useCallback((spaceId: string) => {
     setActiveSpaceIdState(spaceId);
@@ -289,6 +349,7 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const activeSpace = spaces.find((s) => s.id === activeSpaceId) ?? null;
+  const activeChallenge = activeSpaceId ? (challengesBySpaceId[activeSpaceId] ?? null) : null;
 
   return (
     <MiraContext.Provider

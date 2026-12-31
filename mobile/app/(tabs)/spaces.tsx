@@ -190,7 +190,14 @@ export default function SpacesScreen() {
               <Skeleton width={96} height={36} borderRadius={999} />
             </View>
           ) : (
-            <SpaceSelector spaces={spaces} activeSpaceId={activeSpaceId} onSelect={setActiveSpaceId} />
+            <SpaceSelector
+              spaces={spaces}
+              activeSpaceId={activeSpaceId}
+              onSelect={(id) => {
+                setActiveSpaceId(id);
+                setEditingChallenge(false);
+              }}
+            />
           )}
         </View>
 
