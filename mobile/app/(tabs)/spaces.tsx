@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -31,10 +33,12 @@ import {
 const QUICK_NUDGES = [
   '¿Qué estás haciendo? 👋',
   'Manda un Mira 📸',
-  '¡Falta tu reto semanal! 🔥',
+  '¡Falta tu reto! 🔥',
 ];
 
 const CHALLENGE_EMOJIS = ['🎯', '📸', '☕', '🌅', '🔥', '🍽️', '🎶', '🌙'];
+
+type SheetMode = null | 'add_space' | 'edit_style' | 'edit_challenge';
 
 export default function SpacesScreen() {
   const router = useRouter();
@@ -56,22 +60,46 @@ export default function SpacesScreen() {
     sendNudge,
   } = useMira();
 
+  const [sheet, setSheet] = useState<SheetMode>(null);
+  const [addTab, setAddTab] = useState<'create' | 'join'>('create');
+
+  // Crear grupo
   const [newName, setNewName] = useState('');
   const [maxMembers, setMaxMembers] = useState<number>(4);
   const [newColor, setNewColor] = useState<SpaceColorKey>('coral');
   const [newIcon, setNewIcon] = useState<SpaceIconKey>('heart');
 
-  const [editingStyle, setEditingStyle] = useState(false);
+  // Unirse con código
   const [inviteCode, setInviteCode] = useState('');
+
+  // Toque
   const [nudgeMessage, setNudgeMessage] = useState(QUICK_NUDGES[0]);
-  const [editingChallenge, setEditingChallenge] = useState(false);
+
+  // Reto semanal
   const [challengeTitle, setChallengeTitle] = useState('');
   const [challengeDesc, setChallengeDesc] = useState('');
   const [challengeEmoji, setChallengeEmoji] = useState('🎯');
+
   const [busy, setBusy] = useState(false);
 
   const activeColorHex = getSpaceColorHex(activeSpace?.color);
   const activeIconName = getSpaceIconName(activeSpace?.icon);
+  const totalMembers = activeSpace?.members.length ?? 0;
+  const completedCount = activeChallenge?.completedByUserIds.length ?? 0;
+
+  const openAddSheet = (tab: 'create' | 'join' = 'create') => {
+    Haptics.selectionAsync();
+    setAddTab(tab);
+    setSheet('add_space');
+  };
+
+  const openChallengeSheet = () => {
+    Haptics.selectionAsync();
+    setChallengeTitle(activeChallenge?.challenge.title ?? '');
+    setChallengeDesc(activeChallenge?.challenge.description ?? '');
+    setChallengeEmoji(activeChallenge?.challenge.emoji ?? '🎯');
+    setSheet('edit_challenge');
+  };
 
   const handleCopyCode = async (code: string) => {
     await Clipboard.setStringAsync(code);
@@ -79,7 +107,7 @@ export default function SpacesScreen() {
     showToast({
       type: 'success',
       title: 'Código copiado',
-      message: `Comparte "${code}" para que se unan a tu espacio.`,
+      message: `Compártelo para invitar: ${code}`,
     });
   };
 
@@ -92,7 +120,7 @@ export default function SpacesScreen() {
       showToast({
         type: 'success',
         title: '¡Toque enviado! 👋',
-        message: `Se notificó a ${activeSpace.name}.`,
+        message: `Avisamos a ${activeSpace.name}.`,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'No se pudo enviar el toque';
@@ -121,7 +149,7 @@ export default function SpacesScreen() {
       showToast({
         type: 'warning',
         title: 'Nombre requerido',
-        message: 'Ponle un nombre a tu espacio (ej. "Nosotros" o "Los 4").',
+        message: 'Ponle un nombre a tu grupo (ej. "Nosotros" o "Los 4").',
       });
       return;
     }
@@ -129,16 +157,40 @@ export default function SpacesScreen() {
     try {
       const created = await createSpace(newName.trim(), maxMembers, newColor, newIcon);
       setNewName('');
+      setSheet(null);
       showToast({
         type: 'success',
-        title: 'Espacio creado',
-        message: `Código: ${created.invite_code} (máx. ${created.max_members} personas).`,
+        title: 'Grupo creado',
+        message: `Código de invitación: ${created.invite_code}`,
       });
     } catch (err) {
       showToast({
         type: 'error',
         title: 'No se pudo crear',
         message: err instanceof Error ? err.message : 'Intenta de nuevo.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleJoinSpace = async () => {
+    if (!inviteCode.trim()) return;
+    setBusy(true);
+    try {
+      const joined = await joinSpaceByCode(inviteCode.trim());
+      setInviteCode('');
+      setSheet(null);
+      showToast({
+        type: 'success',
+        title: '¡Te uniste!',
+        message: `Ahora eres parte de "${joined.name}".`,
+      });
+    } catch (err) {
+      showToast({
+        type: 'error',
+        title: 'No se pudo unir',
+        message: err instanceof Error ? err.message : 'Código inválido.',
       });
     } finally {
       setBusy(false);
@@ -163,14 +215,12 @@ export default function SpacesScreen() {
         challengeDesc.trim(),
         challengeEmoji
       );
-      setChallengeTitle('');
-      setChallengeDesc('');
-      setEditingChallenge(false);
+      setSheet(null);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showToast({
         type: 'success',
         title: '¡Reto publicado!',
-        message: `Se avisó a los miembros de ${activeSpace.name}.`,
+        message: `Se avisó a ${activeSpace.name}.`,
       });
     } catch (err) {
       showToast({
@@ -183,152 +233,113 @@ export default function SpacesScreen() {
     }
   };
 
-  const handleJoinSpace = async () => {
-    if (!inviteCode.trim()) return;
-    setBusy(true);
-    try {
-      const joined = await joinSpaceByCode(inviteCode.trim());
-      setInviteCode('');
-      showToast({
-        type: 'success',
-        title: '¡Te uniste!',
-        message: `Ahora eres parte de "${joined.name}".`,
-      });
-    } catch (err) {
-      showToast({
-        type: 'error',
-        title: 'No se pudo unir',
-        message: err instanceof Error ? err.message : 'Código inválido.',
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const totalMembers = activeSpace?.members.length ?? 0;
-  const completedCount = activeChallenge?.completedByUserIds.length ?? 0;
-
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      {/* Cabecera limpia: título + botón "+" */}
+      <View style={styles.header}>
         <Text style={styles.title}>Espacios</Text>
+        <TouchableOpacity
+          style={styles.addBtn}
+          onPress={() => openAddSheet('create')}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="add" size={22} color={theme.colors.onAccent} />
+        </TouchableOpacity>
+      </View>
 
-        <View style={{ marginHorizontal: -16 }}>
-          {spacesLoading && spaces.length === 0 ? (
-            <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16 }}>
-              <Skeleton width={116} height={38} borderRadius={999} />
-              <Skeleton width={104} height={38} borderRadius={999} />
-            </View>
-          ) : (
-            <SpaceSelector
-              spaces={spaces}
-              activeSpaceId={activeSpaceId}
-              onSelect={(id) => {
-                setActiveSpaceId(id);
-                setEditingChallenge(false);
-                setEditingStyle(false);
-              }}
-            />
-          )}
-        </View>
+      {/* Selector de grupos */}
+      <View style={styles.selectorWrap}>
+        {spacesLoading && spaces.length === 0 ? (
+          <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16 }}>
+            <Skeleton width={116} height={38} borderRadius={999} />
+            <Skeleton width={104} height={38} borderRadius={999} />
+          </View>
+        ) : spaces.length > 0 ? (
+          <SpaceSelector
+            spaces={spaces}
+            activeSpaceId={activeSpaceId}
+            onSelect={(id) => {
+              Haptics.selectionAsync();
+              setActiveSpaceId(id);
+            }}
+          />
+        ) : null}
+      </View>
 
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {spacesLoading && spaces.length === 0 && (
           <View style={styles.card}>
             <Skeleton width="55%" height={24} />
             <Skeleton width="35%" height={14} />
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Skeleton width={76} height={28} borderRadius={999} />
-              <Skeleton width={88} height={28} borderRadius={999} />
-            </View>
             <Skeleton width="100%" height={48} borderRadius={16} />
+          </View>
+        )}
+
+        {/* Estado vacío limpio si aún no tiene grupos */}
+        {!spacesLoading && spaces.length === 0 && (
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIconWrap}>
+              <Ionicons name="people" size={30} color={theme.colors.accent} />
+            </View>
+            <Text style={styles.emptyTitle}>Crea tu primer espacio</Text>
+            <Text style={styles.emptySub}>
+              Invita a tu pareja, mejores amigos o familia (de 2 a 4 personas).
+            </Text>
+            <TouchableOpacity
+              style={styles.primaryBtn}
+              onPress={() => openAddSheet('create')}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.primaryBtnText}>Crear grupo</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.ghostBtn}
+              onPress={() => openAddSheet('join')}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.ghostBtnText}>Ya tengo un código</Text>
+            </TouchableOpacity>
           </View>
         )}
 
         {activeSpace && (
           <>
-            {/* Tarjeta del espacio activo */}
+            {/* BLOQUE 1: Grupo activo + Toque rápido */}
             <View style={styles.card}>
-              <View style={styles.spaceHeader}>
-                <View style={styles.spaceIdentity}>
-                  <TouchableOpacity
-                    style={[styles.spaceBadgeLarge, { backgroundColor: activeColorHex }]}
-                    onPress={() => {
-                      Haptics.selectionAsync();
-                      setEditingStyle((v) => !v);
-                    }}
-                    activeOpacity={0.85}
-                  >
-                    <Ionicons name={activeIconName} size={22} color={theme.colors.onPhoto} />
-                  </TouchableOpacity>
-                  <View>
-                    <Text style={styles.spaceName}>{activeSpace.name}</Text>
-                    <Text style={styles.spaceSub}>
-                      {totalMembers} de {activeSpace.max_members} personas
-                    </Text>
-                  </View>
+              <View style={styles.spaceTop}>
+                <TouchableOpacity
+                  style={[styles.spaceAvatar, { backgroundColor: activeColorHex }]}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setSheet('edit_style');
+                  }}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name={activeIconName} size={23} color={theme.colors.onPhoto} />
+                </TouchableOpacity>
+
+                <View style={styles.flex}>
+                  <Text style={styles.spaceName} numberOfLines={1}>
+                    {activeSpace.name}
+                  </Text>
+                  <Text style={styles.spaceSub}>
+                    {totalMembers} de {activeSpace.max_members} personas
+                  </Text>
                 </View>
 
-                <View style={styles.headerActions}>
-                  <TouchableOpacity
-                    style={styles.codePill}
-                    onPress={() => handleCopyCode(activeSpace.invite_code)}
-                  >
-                    <Text style={styles.codeText}>{activeSpace.invite_code}</Text>
-                    <Ionicons name="copy-outline" size={14} color={theme.colors.accent} />
-                  </TouchableOpacity>
-                </View>
+                <TouchableOpacity
+                  style={styles.codePill}
+                  onPress={() => handleCopyCode(activeSpace.invite_code)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.codeText, { color: activeColorHex }]}>
+                    {activeSpace.invite_code}
+                  </Text>
+                  <Ionicons name="copy-outline" size={14} color={activeColorHex} />
+                </TouchableOpacity>
               </View>
 
-              {/* Selector rápido de color + ícono blanco del grupo */}
-              {editingStyle && (
-                <View style={styles.stylePanel}>
-                  <Text style={styles.sectionMini}>Color del grupo</Text>
-                  <View style={styles.colorRow}>
-                    {SPACE_COLOR_OPTIONS.map((c) => {
-                      const selected = activeSpace.color === c.key;
-                      return (
-                        <TouchableOpacity
-                          key={c.key}
-                          style={[
-                            styles.colorDot,
-                            { backgroundColor: c.hex },
-                            selected && styles.colorDotSelected,
-                          ]}
-                          onPress={() => handlePickExistingAppearance(c.key, activeSpace.icon)}
-                        >
-                          {selected && (
-                            <Ionicons name="checkmark" size={16} color={theme.colors.onPhoto} />
-                          )}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  <Text style={styles.sectionMini}>Ícono del grupo</Text>
-                  <View style={styles.iconRow}>
-                    {SPACE_ICON_OPTIONS.map((ic) => {
-                      const selected = activeSpace.icon === ic;
-                      return (
-                        <TouchableOpacity
-                          key={ic}
-                          style={[
-                            styles.iconChoice,
-                            selected && { backgroundColor: activeColorHex },
-                          ]}
-                          onPress={() => handlePickExistingAppearance(activeSpace.color, ic)}
-                        >
-                          <Ionicons
-                            name={ic}
-                            size={17}
-                            color={selected ? theme.colors.onPhoto : theme.colors.text}
-                          />
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-              )}
-
+              {/* Miembros + botón discreto de color/ícono */}
               <View style={styles.membersRow}>
                 {activeSpace.members.map((m) => (
                   <View key={m.user_id} style={styles.memberChip}>
@@ -338,50 +349,73 @@ export default function SpacesScreen() {
                   </View>
                 ))}
                 <TouchableOpacity
-                  style={styles.memberChip}
-                  onPress={() => setEditingStyle((v) => !v)}
+                  style={styles.styleChip}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setSheet('edit_style');
+                  }}
                 >
-                  <Ionicons name="color-palette-outline" size={13} color={theme.colors.textMuted} />
+                  <Ionicons name="color-palette-outline" size={14} color={theme.colors.textMuted} />
+                  <Text style={styles.styleChipText}>Estilo</Text>
                 </TouchableOpacity>
               </View>
 
-              <Text style={styles.sectionMini}>Enviar un toque rápido</Text>
+              <View style={styles.divider} />
+
+              {/* Toque rápido */}
               <View style={styles.nudgeChips}>
-                {QUICK_NUDGES.map((msg) => (
-                  <TouchableOpacity
-                    key={msg}
-                    style={[styles.nudgeChip, nudgeMessage === msg && styles.nudgeChipSelected]}
-                    onPress={() => setNudgeMessage(msg)}
-                  >
-                    <Text style={styles.nudgeChipText}>{msg}</Text>
-                  </TouchableOpacity>
-                ))}
+                {QUICK_NUDGES.map((msg) => {
+                  const selected = nudgeMessage === msg;
+                  return (
+                    <TouchableOpacity
+                      key={msg}
+                      style={[
+                        styles.nudgeChip,
+                        selected && { backgroundColor: theme.colors.accentSoft },
+                      ]}
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        setNudgeMessage(msg);
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.nudgeChipText,
+                          selected && { color: theme.colors.accent, fontFamily: theme.fonts.bold },
+                        ]}
+                      >
+                        {msg}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
 
               <TouchableOpacity
-                style={[styles.nudgeBtn, { backgroundColor: activeColorHex }, busy && { opacity: 0.65 }]}
+                style={[styles.primaryBtn, { backgroundColor: activeColorHex }, busy && { opacity: 0.65 }]}
                 onPress={handleSendNudge}
                 disabled={busy}
+                activeOpacity={0.85}
               >
                 {busy ? (
                   <ActivityIndicator color={theme.colors.onPhoto} />
                 ) : (
-                  <Text style={styles.nudgeBtnText}>Dar un toque 👋</Text>
+                  <Text style={styles.primaryBtnText}>Dar un toque 👋</Text>
                 )}
               </TouchableOpacity>
             </View>
 
-            {/* Reto semanal creado por cualquier miembro */}
+            {/* BLOQUE 2: Reto de la semana (separado y limpio) */}
             <View style={styles.card}>
-              {activeChallenge && !editingChallenge ? (
+              {activeChallenge ? (
                 <>
                   <View style={styles.challengeTop}>
                     <Text style={styles.challengeEmoji}>{activeChallenge.challenge.emoji}</Text>
-                    <View style={{ flex: 1 }}>
+                    <View style={styles.flex}>
                       <Text style={styles.challengeKicker}>
-                        RETO DE LA SEMANA
+                        RETO SEMANAL
                         {activeChallenge.createdByName
-                          ? ` · POR ${activeChallenge.createdByName.toUpperCase()}`
+                          ? ` · ${activeChallenge.createdByName.toUpperCase()}`
                           : ''}
                       </Text>
                       <Text style={styles.challengeTitle}>{activeChallenge.challenge.title}</Text>
@@ -397,268 +431,409 @@ export default function SpacesScreen() {
                     <Text style={styles.challengeDesc}>{activeChallenge.challenge.description}</Text>
                   ) : null}
 
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={styles.rowBtns}>
                     <TouchableOpacity
-                      style={[styles.secondaryBtn, { flex: 1 }]}
+                      style={[styles.secondaryBtn, styles.flex]}
                       onPress={() => router.push('/(tabs)')}
+                      activeOpacity={0.85}
                     >
                       <Ionicons name="camera-outline" size={18} color={theme.colors.text} />
-                      <Text style={styles.secondaryBtnText}>Completar</Text>
+                      <Text style={styles.secondaryBtnText}>Hacer con cámara</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={[styles.secondaryBtn, { paddingHorizontal: 14 }]}
-                      onPress={() => {
-                        setChallengeTitle(activeChallenge.challenge.title);
-                        setChallengeDesc(activeChallenge.challenge.description);
-                        setChallengeEmoji(activeChallenge.challenge.emoji);
-                        setEditingChallenge(true);
-                      }}
+                      style={styles.iconSquareBtn}
+                      onPress={openChallengeSheet}
+                      activeOpacity={0.8}
                     >
-                      <Ionicons name="create-outline" size={18} color={theme.colors.textMuted} />
+                      <Ionicons name="create-outline" size={19} color={theme.colors.textMuted} />
                     </TouchableOpacity>
                   </View>
                 </>
               ) : (
-                <>
-                  <View style={styles.spaceHeader}>
-                    <Text style={styles.cardTitle}>
-                      {activeChallenge ? 'Cambiar reto de la semana' : 'Crear reto de esta semana'}
-                    </Text>
-                    {activeChallenge && (
-                      <TouchableOpacity onPress={() => setEditingChallenge(false)}>
-                        <Text style={styles.cancelLink}>Cancelar</Text>
-                      </TouchableOpacity>
-                    )}
+                <TouchableOpacity
+                  style={styles.emptyChallengeBtn}
+                  onPress={openChallengeSheet}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.emptyChallengeIcon}>
+                    <Ionicons name="sparkles-outline" size={20} color={theme.colors.highlight} />
                   </View>
-
-                  <View style={styles.nudgeChips}>
-                    {CHALLENGE_EMOJIS.map((em) => (
-                      <TouchableOpacity
-                        key={em}
-                        style={[styles.numBtn, challengeEmoji === em && styles.numBtnActive]}
-                        onPress={() => setChallengeEmoji(em)}
-                      >
-                        <Text style={{ fontSize: 16 }}>{em}</Text>
-                      </TouchableOpacity>
-                    ))}
+                  <View style={styles.flex}>
+                    <Text style={styles.cardTitle}>Sin reto esta semana</Text>
+                    <Text style={styles.spaceSub}>Toca para proponer un reto al grupo</Text>
                   </View>
-
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Ej. Foto del café de hoy o del atardecer"
-                    placeholderTextColor={theme.colors.textMuted}
-                    value={challengeTitle}
-                    onChangeText={setChallengeTitle}
-                    maxLength={80}
-                  />
-
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Detalle opcional..."
-                    placeholderTextColor={theme.colors.textMuted}
-                    value={challengeDesc}
-                    onChangeText={setChallengeDesc}
-                    maxLength={160}
-                  />
-
-                  <TouchableOpacity
-                    style={[styles.nudgeBtn, busy && { opacity: 0.65 }]}
-                    onPress={handleSaveChallenge}
-                    disabled={busy}
-                  >
-                    <Text style={styles.nudgeBtnText}>Publicar reto para el grupo</Text>
-                  </TouchableOpacity>
-                </>
+                  <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
+                </TouchableOpacity>
               )}
             </View>
           </>
         )}
+      </ScrollView>
 
-        {/* Crear nuevo espacio con color e ícono blanco */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Crear nuevo espacio</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Ej. Ana y yo, Los 4 de siempre..."
-            placeholderTextColor={theme.colors.textMuted}
-            value={newName}
-            onChangeText={setNewName}
-          />
+      {/* HOJA 1: Crear grupo o Unirse con código */}
+      <Modal
+        visible={sheet === 'add_space'}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSheet(null)}
+      >
+        <Pressable style={styles.sheetBackdrop} onPress={() => setSheet(null)}>
+          <Pressable style={styles.sheetCard} onPress={() => {}}>
+            <View style={styles.sheetHandle} />
 
-          <Text style={styles.sectionMini}>Color</Text>
-          <View style={styles.colorRow}>
-            {SPACE_COLOR_OPTIONS.map((c) => {
-              const selected = newColor === c.key;
-              return (
-                <TouchableOpacity
-                  key={c.key}
-                  style={[
-                    styles.colorDot,
-                    { backgroundColor: c.hex },
-                    selected && styles.colorDotSelected,
-                  ]}
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    setNewColor(c.key);
-                  }}
-                >
-                  {selected && (
-                    <Ionicons name="checkmark" size={16} color={theme.colors.onPhoto} />
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          <Text style={styles.sectionMini}>Ícono</Text>
-          <View style={styles.iconRow}>
-            {SPACE_ICON_OPTIONS.map((ic) => {
-              const selected = newIcon === ic;
-              return (
-                <TouchableOpacity
-                  key={ic}
-                  style={[
-                    styles.iconChoice,
-                    selected && { backgroundColor: getSpaceColorHex(newColor) },
-                  ]}
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    setNewIcon(ic);
-                  }}
-                >
-                  <Ionicons
-                    name={ic}
-                    size={17}
-                    color={selected ? theme.colors.onPhoto : theme.colors.text}
-                  />
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          <View style={styles.limitRow}>
-            <Text style={styles.limitLabel}>Máximo de personas:</Text>
-            {[2, 3, 4].map((num) => (
+            <View style={styles.sheetTabs}>
               <TouchableOpacity
-                key={num}
-                style={[styles.numBtn, maxMembers === num && styles.numBtnActive]}
-                onPress={() => setMaxMembers(num)}
+                style={[styles.sheetTab, addTab === 'create' && styles.sheetTabActive]}
+                onPress={() => setAddTab('create')}
               >
-                <Text
-                  style={[styles.numBtnText, maxMembers === num && styles.numBtnTextActive]}
-                >
-                  {num}
+                <Text style={[styles.sheetTabText, addTab === 'create' && styles.sheetTabTextActive]}>
+                  Crear grupo
                 </Text>
               </TouchableOpacity>
-            ))}
-          </View>
+              <TouchableOpacity
+                style={[styles.sheetTab, addTab === 'join' && styles.sheetTabActive]}
+                onPress={() => setAddTab('join')}
+              >
+                <Text style={[styles.sheetTabText, addTab === 'join' && styles.sheetTabTextActive]}>
+                  Unirme con código
+                </Text>
+              </TouchableOpacity>
+            </View>
 
-          <TouchableOpacity style={styles.secondaryBtn} onPress={handleCreateSpace} disabled={busy}>
-            <Text style={styles.secondaryBtnText}>Crear espacio</Text>
-          </TouchableOpacity>
-        </View>
+            {addTab === 'create' ? (
+              <View style={styles.sheetBody}>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Nombre del grupo (ej. Nosotros)"
+                  placeholderTextColor={theme.colors.textMuted}
+                  value={newName}
+                  onChangeText={setNewName}
+                />
 
-        {/* Unirse con código */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Unirse con código</Text>
-          <View style={styles.joinRow}>
-            <TextInput
-              style={[styles.input, { flex: 1, textTransform: 'uppercase' }]}
-              placeholder="Ej. K7P9QA"
-              placeholderTextColor={theme.colors.textMuted}
-              value={inviteCode}
-              onChangeText={setInviteCode}
-              maxLength={6}
-              autoCapitalize="characters"
-            />
-            <TouchableOpacity style={styles.joinBtn} onPress={handleJoinSpace} disabled={busy}>
-              <Text style={styles.joinBtnText}>Unirme</Text>
+                <Text style={styles.sectionMini}>Color</Text>
+                <View style={styles.colorRow}>
+                  {SPACE_COLOR_OPTIONS.map((c) => {
+                    const selected = newColor === c.key;
+                    return (
+                      <TouchableOpacity
+                        key={c.key}
+                        style={[
+                          styles.colorDot,
+                          { backgroundColor: c.hex },
+                          selected && styles.colorDotSelected,
+                        ]}
+                        onPress={() => {
+                          Haptics.selectionAsync();
+                          setNewColor(c.key);
+                        }}
+                      >
+                        {selected && (
+                          <Ionicons name="checkmark" size={16} color={theme.colors.onPhoto} />
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <Text style={styles.sectionMini}>Ícono</Text>
+                <View style={styles.iconRow}>
+                  {SPACE_ICON_OPTIONS.map((ic) => {
+                    const selected = newIcon === ic;
+                    return (
+                      <TouchableOpacity
+                        key={ic}
+                        style={[
+                          styles.iconChoice,
+                          selected && { backgroundColor: getSpaceColorHex(newColor) },
+                        ]}
+                        onPress={() => {
+                          Haptics.selectionAsync();
+                          setNewIcon(ic);
+                        }}
+                      >
+                        <Ionicons
+                          name={ic}
+                          size={17}
+                          color={selected ? theme.colors.onPhoto : theme.colors.text}
+                        />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.limitRow}>
+                  <Text style={styles.limitLabel}>Máximo de personas</Text>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    {[2, 3, 4].map((num) => (
+                      <TouchableOpacity
+                        key={num}
+                        style={[styles.numBtn, maxMembers === num && styles.numBtnActive]}
+                        onPress={() => setMaxMembers(num)}
+                      >
+                        <Text
+                          style={[styles.numBtnText, maxMembers === num && styles.numBtnTextActive]}
+                        >
+                          {num}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.primaryBtn, { backgroundColor: getSpaceColorHex(newColor) }]}
+                  onPress={handleCreateSpace}
+                  disabled={busy}
+                >
+                  {busy ? (
+                    <ActivityIndicator color={theme.colors.onPhoto} />
+                  ) : (
+                    <Text style={styles.primaryBtnText}>Crear espacio</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.sheetBody}>
+                <Text style={styles.spaceSub}>
+                  Escribe el código de 6 letras que te compartió tu grupo.
+                </Text>
+                <TextInput
+                  style={[styles.input, styles.codeInput]}
+                  placeholder="K7P9QA"
+                  placeholderTextColor={theme.colors.textMuted}
+                  value={inviteCode}
+                  onChangeText={setInviteCode}
+                  maxLength={6}
+                  autoCapitalize="characters"
+                  autoFocus
+                />
+                <TouchableOpacity style={styles.primaryBtn} onPress={handleJoinSpace} disabled={busy}>
+                  {busy ? (
+                    <ActivityIndicator color={theme.colors.onPhoto} />
+                  ) : (
+                    <Text style={styles.primaryBtnText}>Unirme al grupo</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* HOJA 2: Personalizar color e ícono del grupo activo */}
+      <Modal
+        visible={sheet === 'edit_style'}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSheet(null)}
+      >
+        <Pressable style={styles.sheetBackdrop} onPress={() => setSheet(null)}>
+          <Pressable style={styles.sheetCard} onPress={() => {}}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>Estilo de {activeSpace?.name}</Text>
+
+            <Text style={styles.sectionMini}>Color</Text>
+            <View style={styles.colorRow}>
+              {SPACE_COLOR_OPTIONS.map((c) => {
+                const selected = activeSpace?.color === c.key;
+                return (
+                  <TouchableOpacity
+                    key={c.key}
+                    style={[
+                      styles.colorDot,
+                      { backgroundColor: c.hex },
+                      selected && styles.colorDotSelected,
+                    ]}
+                    onPress={() =>
+                      activeSpace && handlePickExistingAppearance(c.key, activeSpace.icon)
+                    }
+                  >
+                    {selected && (
+                      <Ionicons name="checkmark" size={16} color={theme.colors.onPhoto} />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={styles.sectionMini}>Ícono blanco</Text>
+            <View style={styles.iconRow}>
+              {SPACE_ICON_OPTIONS.map((ic) => {
+                const selected = activeSpace?.icon === ic;
+                return (
+                  <TouchableOpacity
+                    key={ic}
+                    style={[
+                      styles.iconChoice,
+                      selected && { backgroundColor: activeColorHex },
+                    ]}
+                    onPress={() =>
+                      activeSpace && handlePickExistingAppearance(activeSpace.color, ic)
+                    }
+                  >
+                    <Ionicons
+                      name={ic}
+                      size={17}
+                      color={selected ? theme.colors.onPhoto : theme.colors.text}
+                    />
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <TouchableOpacity style={styles.secondaryBtn} onPress={() => setSheet(null)}>
+              <Text style={styles.secondaryBtnText}>Listo</Text>
             </TouchableOpacity>
-          </View>
-        </View>
-      </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* HOJA 3: Crear o cambiar el reto semanal */}
+      <Modal
+        visible={sheet === 'edit_challenge'}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSheet(null)}
+      >
+        <Pressable style={styles.sheetBackdrop} onPress={() => setSheet(null)}>
+          <Pressable style={styles.sheetCard} onPress={() => {}}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>
+              {activeChallenge ? 'Cambiar reto semanal' : 'Proponer reto semanal'}
+            </Text>
+
+            <View style={styles.iconRow}>
+              {CHALLENGE_EMOJIS.map((em) => (
+                <TouchableOpacity
+                  key={em}
+                  style={[styles.numBtn, challengeEmoji === em && styles.numBtnActive]}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setChallengeEmoji(em);
+                  }}
+                >
+                  <Text style={{ fontSize: 16 }}>{em}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <TextInput
+              style={styles.input}
+              placeholder="Ej. Foto del café de hoy o del atardecer"
+              placeholderTextColor={theme.colors.textMuted}
+              value={challengeTitle}
+              onChangeText={setChallengeTitle}
+              maxLength={80}
+            />
+
+            <TextInput
+              style={styles.input}
+              placeholder="Detalle opcional..."
+              placeholderTextColor={theme.colors.textMuted}
+              value={challengeDesc}
+              onChangeText={setChallengeDesc}
+              maxLength={160}
+            />
+
+            <TouchableOpacity
+              style={[styles.primaryBtn, { backgroundColor: activeColorHex }]}
+              onPress={handleSaveChallenge}
+              disabled={busy}
+            >
+              {busy ? (
+                <ActivityIndicator color={theme.colors.onPhoto} />
+              ) : (
+                <Text style={styles.primaryBtnText}>Publicar reto</Text>
+              )}
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const createStyles = (theme: MiraTheme) =>
   StyleSheet.create({
+    flex: { flex: 1 },
     safe: { flex: 1, backgroundColor: theme.colors.bg },
-    scroll: { padding: 16, gap: 16, paddingBottom: 32 },
+    header: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: 20,
+      paddingTop: 8,
+      paddingBottom: 10,
+    },
     title: { color: theme.colors.text, fontSize: 28, fontFamily: theme.fonts.extrabold },
+    addBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: theme.colors.accent,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    selectorWrap: { marginBottom: 10 },
+    scroll: { paddingHorizontal: 16, gap: 14, paddingBottom: 28 },
+
+    // Tarjeta limpia sin bordes duros
     card: {
       backgroundColor: theme.colors.surface,
       borderRadius: theme.radius.lg,
-      padding: 16,
-      gap: 12,
+      padding: 18,
+      gap: 14,
     },
     cardTitle: { color: theme.colors.text, fontSize: 16, fontFamily: theme.fonts.bold },
-    cancelLink: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.medium },
-    spaceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    spaceIdentity: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
-    spaceBadgeLarge: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
+
+    // Bloque 1: Espacio + Toque
+    spaceTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    spaceAvatar: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
       justifyContent: 'center',
       alignItems: 'center',
     },
-    headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     spaceName: { color: theme.colors.text, fontSize: 20, fontFamily: theme.fonts.extrabold },
-    spaceSub: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.regular, marginTop: 1 },
+    spaceSub: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.regular },
     codePill: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      backgroundColor: theme.colors.accentSoft,
-      paddingHorizontal: 12,
+      gap: 5,
+      backgroundColor: theme.colors.surfaceAlt,
+      paddingHorizontal: 11,
       paddingVertical: 7,
       borderRadius: theme.radius.full,
     },
-    codeText: { color: theme.colors.accent, fontFamily: theme.fonts.extrabold, letterSpacing: 1 },
-    stylePanel: {
-      backgroundColor: theme.colors.surfaceAlt,
-      borderRadius: theme.radius.md,
-      padding: 12,
-      gap: 10,
-    },
-    colorRow: {
-      flexDirection: 'row',
-      gap: 10,
-      flexWrap: 'wrap',
-    },
-    colorDot: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    colorDotSelected: {
-      transform: [{ scale: 1.1 }],
-    },
-    iconRow: {
-      flexDirection: 'row',
-      gap: 8,
-      flexWrap: 'wrap',
-    },
-    iconChoice: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: theme.colors.surfaceAlt,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
+    codeText: { fontFamily: theme.fonts.extrabold, fontSize: 13, letterSpacing: 1 },
     membersRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
     memberChip: {
+      backgroundColor: theme.colors.surfaceAlt,
+      paddingHorizontal: 11,
+      paddingVertical: 6,
+      borderRadius: theme.radius.full,
+    },
+    memberChipText: { color: theme.colors.text, fontSize: 12, fontFamily: theme.fonts.semibold },
+    styleChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
       backgroundColor: theme.colors.surfaceAlt,
       paddingHorizontal: 10,
       paddingVertical: 6,
       borderRadius: theme.radius.full,
     },
-    memberChipText: { color: theme.colors.text, fontSize: 12, fontFamily: theme.fonts.semibold },
-    sectionMini: { color: theme.colors.textMuted, fontSize: 12, fontFamily: theme.fonts.bold, marginTop: 2 },
+    styleChipText: { color: theme.colors.textMuted, fontSize: 12, fontFamily: theme.fonts.medium },
+    divider: {
+      height: 1,
+      backgroundColor: theme.colors.border,
+      opacity: 0.6,
+    },
     nudgeChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
     nudgeChip: {
       backgroundColor: theme.colors.surfaceAlt,
@@ -666,22 +841,19 @@ const createStyles = (theme: MiraTheme) =>
       paddingVertical: 7,
       borderRadius: theme.radius.full,
     },
-    nudgeChipSelected: {
-      backgroundColor: theme.colors.accentSoft,
-    },
-    nudgeChipText: { color: theme.colors.text, fontSize: 12, fontFamily: theme.fonts.medium },
-    nudgeBtn: {
-      backgroundColor: theme.colors.accent,
-      borderRadius: theme.radius.md,
-      paddingVertical: 14,
-      alignItems: 'center',
-    },
-    nudgeBtnText: { color: theme.colors.onPhoto, fontFamily: theme.fonts.extrabold, fontSize: 15 },
-    challengeTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    nudgeChipText: { color: theme.colors.textMuted, fontSize: 12, fontFamily: theme.fonts.medium },
+
+    // Bloque 2: Reto semanal
+    challengeTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     challengeEmoji: { fontSize: 30 },
     challengeKicker: { color: theme.colors.highlight, fontSize: 11, fontFamily: theme.fonts.extrabold },
     challengeTitle: { color: theme.colors.text, fontSize: 17, fontFamily: theme.fonts.bold },
-    challengeDesc: { color: theme.colors.textMuted, fontSize: 14, fontFamily: theme.fonts.regular, lineHeight: 20 },
+    challengeDesc: {
+      color: theme.colors.textMuted,
+      fontSize: 14,
+      fontFamily: theme.fonts.regular,
+      lineHeight: 20,
+    },
     progressBadge: {
       backgroundColor: theme.colors.secondarySoft,
       paddingHorizontal: 10,
@@ -689,6 +861,65 @@ const createStyles = (theme: MiraTheme) =>
       borderRadius: theme.radius.full,
     },
     progressBadgeText: { color: theme.colors.secondary, fontFamily: theme.fonts.extrabold, fontSize: 13 },
+    rowBtns: { flexDirection: 'row', gap: 8 },
+    iconSquareBtn: {
+      width: 48,
+      borderRadius: theme.radius.md,
+      backgroundColor: theme.colors.surfaceAlt,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    emptyChallengeBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    emptyChallengeIcon: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      backgroundColor: theme.colors.highlightSoft,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+
+    // Estado vacío inicial
+    emptyCard: {
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.radius.lg,
+      padding: 28,
+      alignItems: 'center',
+      gap: 12,
+      marginTop: 12,
+    },
+    emptyIconWrap: {
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      backgroundColor: theme.colors.accentSoft,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    emptyTitle: { color: theme.colors.text, fontSize: 20, fontFamily: theme.fonts.extrabold },
+    emptySub: {
+      color: theme.colors.textMuted,
+      fontSize: 14,
+      fontFamily: theme.fonts.regular,
+      textAlign: 'center',
+      lineHeight: 20,
+      marginBottom: 4,
+    },
+
+    // Botones
+    primaryBtn: {
+      backgroundColor: theme.colors.accent,
+      borderRadius: theme.radius.md,
+      paddingVertical: 14,
+      paddingHorizontal: 20,
+      alignItems: 'center',
+      width: '100%',
+    },
+    primaryBtnText: { color: theme.colors.onPhoto, fontFamily: theme.fonts.bold, fontSize: 15 },
     secondaryBtn: {
       flexDirection: 'row',
       justifyContent: 'center',
@@ -699,36 +930,102 @@ const createStyles = (theme: MiraTheme) =>
       paddingVertical: 13,
     },
     secondaryBtnText: { color: theme.colors.text, fontFamily: theme.fonts.bold, fontSize: 14 },
+    ghostBtn: { paddingVertical: 8 },
+    ghostBtnText: { color: theme.colors.accent, fontFamily: theme.fonts.bold, fontSize: 14 },
+
+    // Hojas inferiores (Modales limpios)
+    sheetBackdrop: {
+      flex: 1,
+      backgroundColor: theme.colors.overlayMedium,
+      justifyContent: 'flex-end',
+    },
+    sheetCard: {
+      backgroundColor: theme.colors.surface,
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      paddingBottom: 30,
+      gap: 14,
+    },
+    sheetHandle: {
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: theme.colors.border,
+      alignSelf: 'center',
+    },
+    sheetTitle: { color: theme.colors.text, fontSize: 19, fontFamily: theme.fonts.bold },
+    sheetTabs: {
+      flexDirection: 'row',
+      backgroundColor: theme.colors.surfaceAlt,
+      borderRadius: theme.radius.md,
+      padding: 4,
+      gap: 4,
+    },
+    sheetTab: {
+      flex: 1,
+      paddingVertical: 10,
+      borderRadius: theme.radius.sm,
+      alignItems: 'center',
+    },
+    sheetTabActive: {
+      backgroundColor: theme.colors.surface,
+    },
+    sheetTabText: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.semibold },
+    sheetTabTextActive: { color: theme.colors.text, fontFamily: theme.fonts.bold },
+    sheetBody: { gap: 12 },
+    sectionMini: { color: theme.colors.textMuted, fontSize: 12, fontFamily: theme.fonts.bold },
     input: {
       backgroundColor: theme.colors.surfaceAlt,
       color: theme.colors.text,
       borderRadius: theme.radius.md,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
+      paddingHorizontal: 15,
+      paddingVertical: 13,
       fontSize: 15,
       fontFamily: theme.fonts.regular,
     },
-    limitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    limitLabel: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.medium, marginRight: 4 },
-    numBtn: {
+    codeInput: {
+      textTransform: 'uppercase',
+      textAlign: 'center',
+      fontSize: 20,
+      fontFamily: theme.fonts.extrabold,
+      letterSpacing: 6,
+    },
+    colorRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+    colorDot: {
       width: 34,
       height: 34,
       borderRadius: 17,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    colorDotSelected: { transform: [{ scale: 1.1 }] },
+    iconRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+    iconChoice: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
       backgroundColor: theme.colors.surfaceAlt,
       justifyContent: 'center',
       alignItems: 'center',
     },
-    numBtnActive: {
-      backgroundColor: theme.colors.accent,
+    limitRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 2,
     },
+    limitLabel: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.medium },
+    numBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: theme.colors.surfaceAlt,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    numBtnActive: { backgroundColor: theme.colors.accent },
     numBtnText: { color: theme.colors.text, fontFamily: theme.fonts.bold },
     numBtnTextActive: { color: theme.colors.onAccent },
-    joinRow: { flexDirection: 'row', gap: 8 },
-    joinBtn: {
-      backgroundColor: theme.colors.accent,
-      paddingHorizontal: 18,
-      borderRadius: theme.radius.md,
-      justifyContent: 'center',
-    },
-    joinBtnText: { color: theme.colors.onAccent, fontFamily: theme.fonts.bold },
   });
