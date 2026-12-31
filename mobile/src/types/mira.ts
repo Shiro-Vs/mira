@@ -19,6 +19,8 @@ export interface Space {
   name: string;
   invite_code: string;
   max_members: number;
+  color: string;
+  icon: string;
   created_by: string;
   created_at: string;
   members: SpaceMember[];

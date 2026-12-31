@@ -1,7 +1,12 @@
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../context/ThemeContext';
-import type { MiraTheme } from '../constants/theme';
+import {
+  getSpaceColorHex,
+  getSpaceIconName,
+  type MiraTheme,
+} from '../constants/theme';
 import type { Space } from '../types/mira';
 
 interface Props {
@@ -38,13 +43,27 @@ export function SpaceSelector({
     >
       {spaces.map((space) => {
         const selected = space.id === activeSpaceId;
+        const spaceHex = getSpaceColorHex(space.color);
+        const iconName = getSpaceIconName(space.icon);
+
         return (
           <TouchableOpacity
             key={space.id}
-            style={[styles.pill, selected && styles.pillSelected]}
+            style={[
+              styles.pill,
+              selected && { backgroundColor: spaceHex, borderColor: spaceHex },
+            ]}
             onPress={() => onSelect(space.id)}
             activeOpacity={0.8}
           >
+            <View
+              style={[
+                styles.iconBadge,
+                { backgroundColor: selected ? theme.colors.overlaySoft : spaceHex },
+              ]}
+            >
+              <Ionicons name={iconName} size={12} color={theme.colors.onPhoto} />
+            </View>
             <Text style={[styles.pillText, selected && styles.pillTextSelected]} numberOfLines={1}>
               {space.name}
             </Text>
@@ -71,17 +90,21 @@ const createStyles = (theme: MiraTheme, onCamera: boolean) =>
     pill: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      backgroundColor: onCamera ? theme.colors.overlayStrong : theme.colors.surface,
+      gap: 7,
+      backgroundColor: onCamera ? theme.colors.overlayStrong : theme.colors.surfaceAlt,
       borderWidth: 1,
-      borderColor: onCamera ? theme.colors.overlayBorder : theme.colors.border,
-      paddingHorizontal: 14,
-      paddingVertical: 8,
+      borderColor: onCamera ? theme.colors.overlayBorder : theme.colors.bg,
+      paddingLeft: 7,
+      paddingRight: 13,
+      paddingVertical: 7,
       borderRadius: theme.radius.full,
     },
-    pillSelected: {
-      backgroundColor: theme.colors.accent,
-      borderColor: theme.colors.accent,
+    iconBadge: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      justifyContent: 'center',
+      alignItems: 'center',
     },
     pillText: {
       color: onCamera ? theme.colors.onPhoto : theme.colors.text,
@@ -90,7 +113,7 @@ const createStyles = (theme: MiraTheme, onCamera: boolean) =>
       maxWidth: 140,
     },
     pillTextSelected: {
-      color: theme.colors.onAccent,
+      color: theme.colors.onPhoto,
     },
     countText: {
       color: onCamera ? theme.colors.onPhotoMuted : theme.colors.textMuted,
@@ -98,17 +121,14 @@ const createStyles = (theme: MiraTheme, onCamera: boolean) =>
       fontFamily: theme.fonts.semibold,
     },
     countTextSelected: {
-      color: theme.colors.onAccent,
-      opacity: 0.85,
+      color: theme.colors.onPhotoMuted,
     },
     emptyPill: {
       alignSelf: 'center',
-      backgroundColor: onCamera ? theme.colors.overlayStrong : theme.colors.surface,
+      backgroundColor: onCamera ? theme.colors.overlayStrong : theme.colors.surfaceAlt,
       borderRadius: theme.radius.full,
       paddingHorizontal: 14,
       paddingVertical: 8,
-      borderWidth: 1,
-      borderColor: onCamera ? theme.colors.overlayBorder : theme.colors.border,
     },
     emptyText: {
       color: onCamera ? theme.colors.onPhotoMuted : theme.colors.textMuted,

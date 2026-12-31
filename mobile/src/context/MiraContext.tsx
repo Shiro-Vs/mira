@@ -17,7 +17,8 @@ interface MiraContextValue {
   setActiveSpaceId: (spaceId: string) => void;
   refreshSpaces: () => Promise<void>;
   refreshActiveChallenge: (spaceId?: string) => Promise<void>;
-  createSpace: (name: string, maxMembers?: number) => Promise<Space>;
+  createSpace: (name: string, maxMembers?: number, color?: string, icon?: string) => Promise<Space>;
+  updateSpaceAppearance: (spaceId: string, color: string, icon: string) => Promise<void>;
   joinSpaceByCode: (code: string) => Promise<Space>;
   createSpaceChallenge: (spaceId: string, title: string, description?: string, emoji?: string) => Promise<void>;
   sendNudge: (spaceId: string, message?: string) => Promise<void>;
@@ -134,7 +135,7 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
         .from('spaces')
         .select(
           `
-          id, name, invite_code, max_members, created_by, created_at,
+          id, name, invite_code, max_members, color, icon, created_by, created_at,
           space_members (
             space_id, user_id, role, muted, joined_at,
             profile:profiles ( id, display_name, avatar_url, expo_push_token )
@@ -153,6 +154,8 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
         name: row.name,
         invite_code: row.invite_code,
         max_members: row.max_members,
+        color: (row as { color?: string | null }).color ?? 'coral',
+        icon: (row as { icon?: string | null }).icon ?? 'heart',
         created_by: row.created_by,
         created_at: row.created_at,
         members: (row.space_members ?? []).map((m) => ({
@@ -278,15 +281,36 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const createSpace = useCallback(
-    async (name: string, maxMembers = 4): Promise<Space> => {
+    async (name: string, maxMembers = 4, color = 'coral', icon = 'heart'): Promise<Space> => {
       const { data, error } = await supabase.rpc('create_space', {
         p_name: name,
         p_max_members: maxMembers,
+        p_color: color,
+        p_icon: icon,
       });
       if (error) throw new Error(error.message);
       await refreshSpaces();
       setActiveSpaceIdState(data.id);
-      return { ...data, members: [] } as Space;
+      return { ...data, color: data.color ?? color, icon: data.icon ?? icon, members: [] } as Space;
+    },
+    [refreshSpaces]
+  );
+
+  const updateSpaceAppearance = useCallback(
+    async (spaceId: string, color: string, icon: string) => {
+      // Actualización optimista inmediata (0ms)
+      setSpaces((prev) =>
+        prev.map((s) => (s.id === spaceId ? { ...s, color, icon } : s))
+      );
+      const { error } = await supabase.rpc('update_space_appearance', {
+        p_space_id: spaceId,
+        p_color: color,
+        p_icon: icon,
+      });
+      if (error) {
+        await refreshSpaces();
+        throw new Error(error.message);
+      }
     },
     [refreshSpaces]
   );
@@ -366,6 +390,7 @@ export function MiraProvider({ children }: { children: React.ReactNode }) {
         refreshSpaces,
         refreshActiveChallenge,
         createSpace,
+        updateSpaceAppearance,
         joinSpaceByCode,
         createSpaceChallenge,
         sendNudge,

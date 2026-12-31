@@ -18,7 +18,15 @@ import { Skeleton } from '../../src/components/Skeleton';
 import { useMira } from '../../src/context/MiraContext';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useToast } from '../../src/context/ToastContext';
-import type { MiraTheme } from '../../src/constants/theme';
+import {
+  getSpaceColorHex,
+  getSpaceIconName,
+  SPACE_COLOR_OPTIONS,
+  SPACE_ICON_OPTIONS,
+  type MiraTheme,
+  type SpaceColorKey,
+  type SpaceIconKey,
+} from '../../src/constants/theme';
 
 const QUICK_NUDGES = [
   '¿Qué estás haciendo? 👋',
@@ -42,6 +50,7 @@ export default function SpacesScreen() {
     spacesLoading,
     setActiveSpaceId,
     createSpace,
+    updateSpaceAppearance,
     joinSpaceByCode,
     createSpaceChallenge,
     sendNudge,
@@ -49,6 +58,10 @@ export default function SpacesScreen() {
 
   const [newName, setNewName] = useState('');
   const [maxMembers, setMaxMembers] = useState<number>(4);
+  const [newColor, setNewColor] = useState<SpaceColorKey>('coral');
+  const [newIcon, setNewIcon] = useState<SpaceIconKey>('heart');
+
+  const [editingStyle, setEditingStyle] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
   const [nudgeMessage, setNudgeMessage] = useState(QUICK_NUDGES[0]);
   const [editingChallenge, setEditingChallenge] = useState(false);
@@ -56,6 +69,9 @@ export default function SpacesScreen() {
   const [challengeDesc, setChallengeDesc] = useState('');
   const [challengeEmoji, setChallengeEmoji] = useState('🎯');
   const [busy, setBusy] = useState(false);
+
+  const activeColorHex = getSpaceColorHex(activeSpace?.color);
+  const activeIconName = getSpaceIconName(activeSpace?.icon);
 
   const handleCopyCode = async (code: string) => {
     await Clipboard.setStringAsync(code);
@@ -86,6 +102,20 @@ export default function SpacesScreen() {
     }
   };
 
+  const handlePickExistingAppearance = async (color: string, icon: string) => {
+    if (!activeSpace) return;
+    await Haptics.selectionAsync();
+    try {
+      await updateSpaceAppearance(activeSpace.id, color, icon);
+    } catch (err) {
+      showToast({
+        type: 'error',
+        title: 'No se pudo actualizar',
+        message: err instanceof Error ? err.message : 'Ejecuta la migración 002 en Supabase.',
+      });
+    }
+  };
+
   const handleCreateSpace = async () => {
     if (!newName.trim()) {
       showToast({
@@ -97,7 +127,7 @@ export default function SpacesScreen() {
     }
     setBusy(true);
     try {
-      const created = await createSpace(newName.trim(), maxMembers);
+      const created = await createSpace(newName.trim(), maxMembers, newColor, newIcon);
       setNewName('');
       showToast({
         type: 'success',
@@ -179,15 +209,15 @@ export default function SpacesScreen() {
   const completedCount = activeChallenge?.completedByUserIds.length ?? 0;
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.title}>Espacios y Retos</Text>
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <Text style={styles.title}>Espacios</Text>
 
         <View style={{ marginHorizontal: -16 }}>
           {spacesLoading && spaces.length === 0 ? (
             <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16 }}>
-              <Skeleton width={110} height={36} borderRadius={999} />
-              <Skeleton width={96} height={36} borderRadius={999} />
+              <Skeleton width={116} height={38} borderRadius={999} />
+              <Skeleton width={104} height={38} borderRadius={999} />
             </View>
           ) : (
             <SpaceSelector
@@ -196,6 +226,7 @@ export default function SpacesScreen() {
               onSelect={(id) => {
                 setActiveSpaceId(id);
                 setEditingChallenge(false);
+                setEditingStyle(false);
               }}
             />
           )}
@@ -215,23 +246,88 @@ export default function SpacesScreen() {
 
         {activeSpace && (
           <>
+            {/* Tarjeta del espacio activo */}
             <View style={styles.card}>
               <View style={styles.spaceHeader}>
-                <View>
-                  <Text style={styles.spaceName}>{activeSpace.name}</Text>
-                  <Text style={styles.spaceSub}>
-                    {totalMembers} de {activeSpace.max_members} personas
-                  </Text>
+                <View style={styles.spaceIdentity}>
+                  <TouchableOpacity
+                    style={[styles.spaceBadgeLarge, { backgroundColor: activeColorHex }]}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      setEditingStyle((v) => !v);
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name={activeIconName} size={22} color={theme.colors.onPhoto} />
+                  </TouchableOpacity>
+                  <View>
+                    <Text style={styles.spaceName}>{activeSpace.name}</Text>
+                    <Text style={styles.spaceSub}>
+                      {totalMembers} de {activeSpace.max_members} personas
+                    </Text>
+                  </View>
                 </View>
 
-                <TouchableOpacity
-                  style={styles.codePill}
-                  onPress={() => handleCopyCode(activeSpace.invite_code)}
-                >
-                  <Text style={styles.codeText}>{activeSpace.invite_code}</Text>
-                  <Ionicons name="copy-outline" size={14} color={theme.colors.accent} />
-                </TouchableOpacity>
+                <View style={styles.headerActions}>
+                  <TouchableOpacity
+                    style={styles.codePill}
+                    onPress={() => handleCopyCode(activeSpace.invite_code)}
+                  >
+                    <Text style={styles.codeText}>{activeSpace.invite_code}</Text>
+                    <Ionicons name="copy-outline" size={14} color={theme.colors.accent} />
+                  </TouchableOpacity>
+                </View>
               </View>
+
+              {/* Selector rápido de color + ícono blanco del grupo */}
+              {editingStyle && (
+                <View style={styles.stylePanel}>
+                  <Text style={styles.sectionMini}>Color del grupo</Text>
+                  <View style={styles.colorRow}>
+                    {SPACE_COLOR_OPTIONS.map((c) => {
+                      const selected = activeSpace.color === c.key;
+                      return (
+                        <TouchableOpacity
+                          key={c.key}
+                          style={[
+                            styles.colorDot,
+                            { backgroundColor: c.hex },
+                            selected && styles.colorDotSelected,
+                          ]}
+                          onPress={() => handlePickExistingAppearance(c.key, activeSpace.icon)}
+                        >
+                          {selected && (
+                            <Ionicons name="checkmark" size={16} color={theme.colors.onPhoto} />
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <Text style={styles.sectionMini}>Ícono del grupo</Text>
+                  <View style={styles.iconRow}>
+                    {SPACE_ICON_OPTIONS.map((ic) => {
+                      const selected = activeSpace.icon === ic;
+                      return (
+                        <TouchableOpacity
+                          key={ic}
+                          style={[
+                            styles.iconChoice,
+                            selected && { backgroundColor: activeColorHex },
+                          ]}
+                          onPress={() => handlePickExistingAppearance(activeSpace.color, ic)}
+                        >
+                          <Ionicons
+                            name={ic}
+                            size={17}
+                            color={selected ? theme.colors.onPhoto : theme.colors.text}
+                          />
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
 
               <View style={styles.membersRow}>
                 {activeSpace.members.map((m) => (
@@ -241,6 +337,12 @@ export default function SpacesScreen() {
                     </Text>
                   </View>
                 ))}
+                <TouchableOpacity
+                  style={styles.memberChip}
+                  onPress={() => setEditingStyle((v) => !v)}
+                >
+                  <Ionicons name="color-palette-outline" size={13} color={theme.colors.textMuted} />
+                </TouchableOpacity>
               </View>
 
               <Text style={styles.sectionMini}>Enviar un toque rápido</Text>
@@ -257,18 +359,19 @@ export default function SpacesScreen() {
               </View>
 
               <TouchableOpacity
-                style={[styles.nudgeBtn, busy && { opacity: 0.65 }]}
+                style={[styles.nudgeBtn, { backgroundColor: activeColorHex }, busy && { opacity: 0.65 }]}
                 onPress={handleSendNudge}
                 disabled={busy}
               >
                 {busy ? (
-                  <ActivityIndicator color={theme.colors.onAccent} />
+                  <ActivityIndicator color={theme.colors.onPhoto} />
                 ) : (
                   <Text style={styles.nudgeBtnText}>Dar un toque 👋</Text>
                 )}
               </TouchableOpacity>
             </View>
 
+            {/* Reto semanal creado por cualquier miembro */}
             <View style={styles.card}>
               {activeChallenge && !editingChallenge ? (
                 <>
@@ -371,6 +474,7 @@ export default function SpacesScreen() {
           </>
         )}
 
+        {/* Crear nuevo espacio con color e ícono blanco */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Crear nuevo espacio</Text>
           <TextInput
@@ -380,6 +484,58 @@ export default function SpacesScreen() {
             value={newName}
             onChangeText={setNewName}
           />
+
+          <Text style={styles.sectionMini}>Color</Text>
+          <View style={styles.colorRow}>
+            {SPACE_COLOR_OPTIONS.map((c) => {
+              const selected = newColor === c.key;
+              return (
+                <TouchableOpacity
+                  key={c.key}
+                  style={[
+                    styles.colorDot,
+                    { backgroundColor: c.hex },
+                    selected && styles.colorDotSelected,
+                  ]}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setNewColor(c.key);
+                  }}
+                >
+                  {selected && (
+                    <Ionicons name="checkmark" size={16} color={theme.colors.onPhoto} />
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <Text style={styles.sectionMini}>Ícono</Text>
+          <View style={styles.iconRow}>
+            {SPACE_ICON_OPTIONS.map((ic) => {
+              const selected = newIcon === ic;
+              return (
+                <TouchableOpacity
+                  key={ic}
+                  style={[
+                    styles.iconChoice,
+                    selected && { backgroundColor: getSpaceColorHex(newColor) },
+                  ]}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setNewIcon(ic);
+                  }}
+                >
+                  <Ionicons
+                    name={ic}
+                    size={17}
+                    color={selected ? theme.colors.onPhoto : theme.colors.text}
+                  />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
           <View style={styles.limitRow}>
             <Text style={styles.limitLabel}>Máximo de personas:</Text>
             {[2, 3, 4].map((num) => (
@@ -396,11 +552,13 @@ export default function SpacesScreen() {
               </TouchableOpacity>
             ))}
           </View>
+
           <TouchableOpacity style={styles.secondaryBtn} onPress={handleCreateSpace} disabled={busy}>
             <Text style={styles.secondaryBtnText}>Crear espacio</Text>
           </TouchableOpacity>
         </View>
 
+        {/* Unirse con código */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Unirse con código</Text>
           <View style={styles.joinRow}>
@@ -426,21 +584,28 @@ export default function SpacesScreen() {
 const createStyles = (theme: MiraTheme) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: theme.colors.bg },
-    scroll: { padding: 16, gap: 16, paddingBottom: 36 },
+    scroll: { padding: 16, gap: 16, paddingBottom: 32 },
     title: { color: theme.colors.text, fontSize: 28, fontFamily: theme.fonts.extrabold },
     card: {
       backgroundColor: theme.colors.surface,
       borderRadius: theme.radius.lg,
       padding: 16,
       gap: 12,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
     },
     cardTitle: { color: theme.colors.text, fontSize: 16, fontFamily: theme.fonts.bold },
     cancelLink: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.medium },
     spaceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    spaceIdentity: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
+    spaceBadgeLarge: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     spaceName: { color: theme.colors.text, fontSize: 20, fontFamily: theme.fonts.extrabold },
-    spaceSub: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.regular, marginTop: 2 },
+    spaceSub: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.regular, marginTop: 1 },
     codePill: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -451,26 +616,57 @@ const createStyles = (theme: MiraTheme) =>
       borderRadius: theme.radius.full,
     },
     codeText: { color: theme.colors.accent, fontFamily: theme.fonts.extrabold, letterSpacing: 1 },
-    membersRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    stylePanel: {
+      backgroundColor: theme.colors.surfaceAlt,
+      borderRadius: theme.radius.md,
+      padding: 12,
+      gap: 10,
+    },
+    colorRow: {
+      flexDirection: 'row',
+      gap: 10,
+      flexWrap: 'wrap',
+    },
+    colorDot: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    colorDotSelected: {
+      transform: [{ scale: 1.1 }],
+    },
+    iconRow: {
+      flexDirection: 'row',
+      gap: 8,
+      flexWrap: 'wrap',
+    },
+    iconChoice: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: theme.colors.surfaceAlt,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    membersRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
     memberChip: {
       backgroundColor: theme.colors.surfaceAlt,
       paddingHorizontal: 10,
-      paddingVertical: 5,
+      paddingVertical: 6,
       borderRadius: theme.radius.full,
     },
     memberChipText: { color: theme.colors.text, fontSize: 12, fontFamily: theme.fonts.semibold },
-    sectionMini: { color: theme.colors.textMuted, fontSize: 12, fontFamily: theme.fonts.bold, marginTop: 4 },
+    sectionMini: { color: theme.colors.textMuted, fontSize: 12, fontFamily: theme.fonts.bold, marginTop: 2 },
     nudgeChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
     nudgeChip: {
       backgroundColor: theme.colors.surfaceAlt,
-      paddingHorizontal: 10,
+      paddingHorizontal: 11,
       paddingVertical: 7,
       borderRadius: theme.radius.full,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
     },
     nudgeChipSelected: {
-      borderColor: theme.colors.accent,
       backgroundColor: theme.colors.accentSoft,
     },
     nudgeChipText: { color: theme.colors.text, fontSize: 12, fontFamily: theme.fonts.medium },
@@ -480,7 +676,7 @@ const createStyles = (theme: MiraTheme) =>
       paddingVertical: 14,
       alignItems: 'center',
     },
-    nudgeBtnText: { color: theme.colors.onAccent, fontFamily: theme.fonts.extrabold, fontSize: 15 },
+    nudgeBtnText: { color: theme.colors.onPhoto, fontFamily: theme.fonts.extrabold, fontSize: 15 },
     challengeTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     challengeEmoji: { fontSize: 30 },
     challengeKicker: { color: theme.colors.highlight, fontSize: 11, fontFamily: theme.fonts.extrabold },
@@ -501,8 +697,6 @@ const createStyles = (theme: MiraTheme) =>
       backgroundColor: theme.colors.surfaceAlt,
       borderRadius: theme.radius.md,
       paddingVertical: 13,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
     },
     secondaryBtnText: { color: theme.colors.text, fontFamily: theme.fonts.bold, fontSize: 14 },
     input: {
@@ -513,8 +707,6 @@ const createStyles = (theme: MiraTheme) =>
       paddingVertical: 12,
       fontSize: 15,
       fontFamily: theme.fonts.regular,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
     },
     limitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     limitLabel: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.medium, marginRight: 4 },
@@ -525,12 +717,9 @@ const createStyles = (theme: MiraTheme) =>
       backgroundColor: theme.colors.surfaceAlt,
       justifyContent: 'center',
       alignItems: 'center',
-      borderWidth: 1,
-      borderColor: theme.colors.border,
     },
     numBtnActive: {
       backgroundColor: theme.colors.accent,
-      borderColor: theme.colors.accent,
     },
     numBtnText: { color: theme.colors.text, fontFamily: theme.fonts.bold },
     numBtnTextActive: { color: theme.colors.onAccent },

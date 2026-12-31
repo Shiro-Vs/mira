@@ -19,7 +19,7 @@ import { SpaceSelector } from '../../src/components/SpaceSelector';
 import { Skeleton } from '../../src/components/Skeleton';
 import { useMira } from '../../src/context/MiraContext';
 import { useTheme } from '../../src/context/ThemeContext';
-import type { MiraTheme } from '../../src/constants/theme';
+import { getSpaceColorHex, type MiraTheme } from '../../src/constants/theme';
 import { supabase } from '../../src/lib/supabase';
 import type { Moment, Profile } from '../../src/types/mira';
 
@@ -77,7 +77,8 @@ export default function CalendarScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
-  const { spaces, activeSpaceId, setActiveSpaceId } = useMira();
+  const { spaces, activeSpace, activeSpaceId, setActiveSpaceId } = useMira();
+  const activeSpaceColor = getSpaceColorHex(activeSpace?.color);
   const todayKey = useMemo(() => getTodayKey(), []);
 
   const [cursor, setCursor] = useState(() => {
@@ -363,7 +364,7 @@ export default function CalendarScreen() {
                   style={[
                     styles.dayCell,
                     isToday && !cover && styles.dayCellToday,
-                    isSelected && styles.dayCellSelected,
+                    isSelected && { borderColor: activeSpaceColor },
                   ]}
                   onPress={() => {
                     Haptics.selectionAsync();
@@ -376,9 +377,16 @@ export default function CalendarScreen() {
                     <>
                       <Image source={{ uri: cover.image_url }} style={styles.dayThumb} />
                       <View style={styles.dayOverlay}>
-                        <Text style={styles.dayNumLight}>{cell.day}</Text>
+                        <View style={styles.dayTopRow}>
+                          <Text style={styles.dayNumLight}>{cell.day}</Text>
+                          <View
+                            style={[styles.groupDot, { backgroundColor: activeSpaceColor }]}
+                          />
+                        </View>
                         {list.length > 1 && (
-                          <View style={styles.countBadge}>
+                          <View
+                            style={[styles.countBadge, { backgroundColor: activeSpaceColor }]}
+                          >
                             <Text style={styles.countBadgeText}>{list.length}</Text>
                           </View>
                         )}
@@ -591,6 +599,18 @@ const createStyles = (theme: MiraTheme) =>
       backgroundColor: theme.colors.overlaySoft,
       justifyContent: 'space-between',
       padding: 4,
+    },
+    dayTopRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    groupDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      borderWidth: 1,
+      borderColor: theme.colors.onPhoto,
     },
     dayNum: { color: theme.colors.textMuted, fontSize: 13, fontFamily: theme.fonts.semibold },
     dayNumToday: { color: theme.colors.accent, fontFamily: theme.fonts.extrabold },

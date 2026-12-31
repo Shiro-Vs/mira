@@ -56,6 +56,14 @@ export const palette = {
   googleYellow: '#FBBC05',
   googleGreen: '#34A853',
 
+  // Colores identificadores para grupos/espacios (vivos, cálidos y distinguibles)
+  spaceCoral: '#FF6B4A',
+  spaceHoney: '#F5A623',
+  spaceMint: '#1FA97C',
+  spaceSky: '#3B9EFF',
+  spaceLavender: '#9B7BFF',
+  spaceRose: '#F0567E',
+
   // Overlays para cámara y miniaturas de fotos
   scrimSoft: 'rgba(19, 18, 20, 0.30)',
   scrimMedium: 'rgba(19, 18, 20, 0.72)',
@@ -123,6 +131,44 @@ const sharedFonts = {
   bold: 'Outfit_700Bold',
   extrabold: 'Outfit_800ExtraBold',
 };
+
+export const SPACE_COLOR_OPTIONS = [
+  { key: 'coral', label: 'Coral', hex: palette.spaceCoral },
+  { key: 'honey', label: 'Miel', hex: palette.spaceHoney },
+  { key: 'mint', label: 'Menta', hex: palette.spaceMint },
+  { key: 'sky', label: 'Cielo', hex: palette.spaceSky },
+  { key: 'lavender', label: 'Lavanda', hex: palette.spaceLavender },
+  { key: 'rose', label: 'Rosa', hex: palette.spaceRose },
+] as const;
+
+export type SpaceColorKey = (typeof SPACE_COLOR_OPTIONS)[number]['key'];
+
+export const SPACE_ICON_OPTIONS = [
+  'heart',
+  'sparkles',
+  'sunny',
+  'moon',
+  'cafe',
+  'leaf',
+  'flame',
+  'star',
+  'musical-notes',
+  'home',
+] as const;
+
+export type SpaceIconKey = (typeof SPACE_ICON_OPTIONS)[number];
+
+export function getSpaceColorHex(key?: string | null): string {
+  const found = SPACE_COLOR_OPTIONS.find((c) => c.key === key);
+  return found ? found.hex : palette.spaceCoral;
+}
+
+export function getSpaceIconName(key?: string | null): SpaceIconKey {
+  if (key && (SPACE_ICON_OPTIONS as readonly string[]).includes(key)) {
+    return key as SpaceIconKey;
+  }
+  return 'heart';
+}
 
 export const lightTheme: MiraTheme = {
   mode: 'light',

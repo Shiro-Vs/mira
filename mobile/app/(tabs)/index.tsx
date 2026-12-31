@@ -29,7 +29,11 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useMira } from '../../src/context/MiraContext';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useToast } from '../../src/context/ToastContext';
-import type { MiraTheme } from '../../src/constants/theme';
+import {
+  getSpaceColorHex,
+  getSpaceIconName,
+  type MiraTheme,
+} from '../../src/constants/theme';
 import { triggerMomentPush, uploadMediaToCloudinary } from '../../src/lib/api';
 import { supabase } from '../../src/lib/supabase';
 
@@ -337,6 +341,8 @@ export default function CameraScreen() {
             <ScrollView style={{ maxHeight: 280 }} contentContainerStyle={{ gap: 8 }}>
               {spaces.map((sp) => {
                 const selected = sp.id === activeSpaceId;
+                const spColor = getSpaceColorHex(sp.color);
+                const spIcon = getSpaceIconName(sp.icon);
                 return (
                   <TouchableOpacity
                     key={sp.id}
@@ -344,16 +350,21 @@ export default function CameraScreen() {
                     onPress={() => handleSelectSpace(sp.id)}
                     activeOpacity={0.8}
                   >
-                    <View style={styles.sheetItemLeft}>
-                      <Text style={[styles.sheetItemName, selected && styles.sheetItemNameActive]}>
-                        {sp.name}
-                      </Text>
-                      <Text style={styles.sheetItemMeta}>
-                        {sp.members.length} de {sp.max_members} personas
-                      </Text>
+                    <View style={styles.sheetItemRow}>
+                      <View style={[styles.spaceDotIcon, { backgroundColor: spColor }]}>
+                        <Ionicons name={spIcon} size={15} color={theme.colors.onPhoto} />
+                      </View>
+                      <View style={styles.sheetItemLeft}>
+                        <Text style={[styles.sheetItemName, selected && { color: spColor }]}>
+                          {sp.name}
+                        </Text>
+                        <Text style={styles.sheetItemMeta}>
+                          {sp.members.length} de {sp.max_members} personas
+                        </Text>
+                      </View>
                     </View>
                     {selected && (
-                      <Ionicons name="checkmark-circle" size={22} color={theme.colors.accent} />
+                      <Ionicons name="checkmark-circle" size={22} color={spColor} />
                     )}
                   </TouchableOpacity>
                 );
@@ -527,7 +538,18 @@ export default function CameraScreen() {
           onPress={() => setPickerOpen(true)}
           activeOpacity={0.8}
         >
-          <Ionicons name="people-outline" size={16} color={theme.colors.accent} />
+          <View
+            style={[
+              styles.headerSpaceBadge,
+              { backgroundColor: getSpaceColorHex(activeSpace?.color) },
+            ]}
+          >
+            <Ionicons
+              name={getSpaceIconName(activeSpace?.icon)}
+              size={13}
+              color={theme.colors.onPhoto}
+            />
+          </View>
           <Text style={styles.spacePillText} numberOfLines={1}>
             {activeSpace?.name ?? 'Elegir grupo'}
           </Text>
@@ -704,12 +726,20 @@ const createStyles = (theme: MiraTheme) =>
     spacePill: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 7,
+      gap: 8,
       backgroundColor: theme.colors.surfaceAlt,
-      paddingHorizontal: 14,
+      paddingLeft: 7,
+      paddingRight: 13,
       height: 40,
       borderRadius: theme.radius.full,
       maxWidth: '68%',
+    },
+    headerSpaceBadge: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      justifyContent: 'center',
+      alignItems: 'center',
     },
     spacePillText: {
       color: theme.colors.text,
@@ -931,6 +961,18 @@ const createStyles = (theme: MiraTheme) =>
     },
     sheetItemActive: {
       backgroundColor: theme.colors.accentSoft,
+    },
+    sheetItemRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    spaceDotIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      justifyContent: 'center',
+      alignItems: 'center',
     },
     sheetItemLeft: { gap: 2 },
     sheetItemName: {
