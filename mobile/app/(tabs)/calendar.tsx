@@ -126,7 +126,7 @@ export default function CalendarScreen() {
           .eq('space_id', activeSpaceId)
           .gte('created_at', start)
           .lt('created_at', end)
-          .order('created_at', { ascending: true });
+          .order('created_at', { ascending: false });
 
         if (error) throw error;
 
@@ -319,7 +319,7 @@ export default function CalendarScreen() {
                 return <View key={cell.key} style={styles.dayCell} />;
               }
               const list = momentsByDay[cell.key] ?? [];
-              const cover = list[list.length - 1];
+              const cover = list[0];
               const isSelected = !isSearching && selectedDayKey === cell.key;
               const isToday = cell.key === todayKey;
 

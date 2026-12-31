@@ -415,7 +415,7 @@ export default function SpacesScreen() {
 
               <View style={styles.divider} />
 
-              {/* Toque rápido */}
+              {/* Toque rápido o mensaje personalizado */}
               <View style={styles.nudgeChips}>
                 {QUICK_NUDGES.map((msg) => {
                   const selected = nudgeMessage === msg;
@@ -440,6 +440,15 @@ export default function SpacesScreen() {
                   );
                 })}
               </View>
+
+              <TextInput
+                style={styles.input}
+                placeholder="O escribe tu propio mensaje de toque..."
+                placeholderTextColor={theme.colors.textMuted}
+                value={nudgeMessage}
+                onChangeText={setNudgeMessage}
+                maxLength={100}
+              />
 
               <TouchableOpacity
                 style={[styles.primaryBtn, { backgroundColor: activeColorHex }, busy && { opacity: 0.65 }]}
