@@ -4,46 +4,46 @@
 // ============================================================
 
 export const palette = {
-  // Neutros cálidos (papel marfil -> arena -> lino)
-  cream50: '#FAF6F1',
+  // Neutros claros limpios y luminosos (marfil cálido, sin tinte café)
+  cream50: '#FDFBF9',
   cream100: '#FFFFFF',
-  cream200: '#F2EAE1',
-  cream300: '#E5D9CC',
-  taupe600: '#6E6158',
-  espresso900: '#261E19',
+  cream200: '#F6F1EC',
+  cream300: '#EBE3DC',
+  taupe600: '#736A65',
+  espresso900: '#1E1A18',
 
-  // Neutros oscuros cálidos (carbón espresso -> cacao)
-  charcoal950: '#141110',
-  charcoal900: '#1E1A18',
-  charcoal800: '#2A2421',
-  charcoal700: '#3B332E',
-  sand400: '#B3A69C',
-  ivory50: '#FAF5F0',
+  // Neutros oscuros limpios (carbón suave, sin verse marrón)
+  charcoal950: '#131214',
+  charcoal900: '#1C1A1D',
+  charcoal800: '#262328',
+  charcoal700: '#353138',
+  sand400: '#ABA4AD',
+  ivory50: '#FAF8F6',
 
-  // Acento protagonista: Coral durazno luminoso
-  coralLight: '#FF8566',
-  coralRich: '#C94B2D',
-  peachPastel: '#FFE8DF',
-  coralAlphaDark: 'rgba(255, 133, 102, 0.18)',
+  // Acento protagonista: Coral durazno vivo y brillante
+  coralLight: '#FF7F61',
+  coralRich: '#FF6B4A',
+  peachPastel: '#FFF0EB',
+  coralAlphaDark: 'rgba(255, 127, 97, 0.18)',
 
-  // Brillo cálido: Miel / Albaricoque pastel
-  honeyLight: '#FFD07B',
-  honeyRich: '#B87214',
-  honeyPastel: '#FEF2D6',
-  honeyAlphaDark: 'rgba(255, 208, 123, 0.16)',
+  // Brillo cálido: Miel / Ámbar luminoso
+  honeyLight: '#FFCC66',
+  honeyRich: '#E59400',
+  honeyPastel: '#FFF4DF',
+  honeyAlphaDark: 'rgba(255, 204, 102, 0.16)',
 
-  // Secundario vivo: Menta salvia luminosa
-  mintLight: '#7CE6BC',
-  mintRich: '#1D8260',
-  mintPastel: '#DCF5EC',
-  mintSurfaceDark: '#1E352C',
-  mintAlphaDark: 'rgba(124, 230, 188, 0.16)',
+  // Secundario vivo: Menta fresca luminosa
+  mintLight: '#6EE7B7',
+  mintRich: '#1FA97C',
+  mintPastel: '#E3FAF2',
+  mintSurfaceDark: '#1A332B',
+  mintAlphaDark: 'rgba(110, 231, 183, 0.16)',
 
-  // Alerta / grabación: Rosa cálido
-  roseLight: '#FF7A8E',
-  roseRich: '#C8374E',
-  rosePastel: '#FDE2E7',
-  roseAlphaDark: 'rgba(255, 122, 142, 0.16)',
+  // Alerta / grabación: Rosa coral vivo
+  roseLight: '#FF6B81',
+  roseRich: '#E54560',
+  rosePastel: '#FFE8EC',
+  roseAlphaDark: 'rgba(255, 107, 129, 0.16)',
 
   // Colores oficiales de la marca (SVG Mira)
   logoTerracotta: '#A04936',
@@ -51,13 +51,13 @@ export const palette = {
   logoSand: '#CBB4A2',
 
   // Overlays para cámara y miniaturas de fotos
-  scrimSoft: 'rgba(20, 17, 16, 0.30)',
-  scrimMedium: 'rgba(20, 17, 16, 0.72)',
-  scrimStrong: 'rgba(20, 17, 16, 0.84)',
-  glassBorder: 'rgba(250, 245, 240, 0.20)',
-  onPhoto: '#FAF5F0',
-  onPhotoMuted: 'rgba(250, 245, 240, 0.86)',
-  inkDark: '#1A120E',
+  scrimSoft: 'rgba(19, 18, 20, 0.30)',
+  scrimMedium: 'rgba(19, 18, 20, 0.72)',
+  scrimStrong: 'rgba(19, 18, 20, 0.84)',
+  glassBorder: 'rgba(250, 248, 246, 0.20)',
+  onPhoto: '#FAF8F6',
+  onPhotoMuted: 'rgba(250, 248, 246, 0.86)',
+  inkDark: '#1C1513',
   pureWhite: '#FFFFFF',
 } as const;
 
