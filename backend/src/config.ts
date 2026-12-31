@@ -10,7 +10,7 @@ export const config = {
   cloudinaryApiKey: process.env.CLOUDINARY_API_KEY ?? '',
   cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET ?? '',
   geminiApiKey: process.env.GEMINI_API_KEY ?? '',
-  geminiModel: process.env.GEMINI_MODEL ?? 'gemini-2.5-flash',
+  geminiModel: process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite',
   aiBatchCron: process.env.AI_BATCH_CRON ?? '*/10 * * * *',
   aiBatchSize: Number(process.env.AI_BATCH_SIZE ?? 5),
   cronSecret: process.env.CRON_SECRET ?? '',
