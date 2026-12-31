@@ -272,41 +272,40 @@ export default function CameraScreen() {
 
   return (
     <View style={styles.container}>
-      <CameraView ref={cameraRef} style={styles.camera} facing={facing}>
-        <SafeAreaView style={styles.cameraOverlay}>
-          <View style={styles.topRow}>
-            <View style={styles.flex}>
-              <SpaceSelector
-                spaces={spaces}
-                activeSpaceId={activeSpaceId}
-                onSelect={setActiveSpaceId}
-                compact
-                onCamera
-              />
+      <CameraView ref={cameraRef} style={styles.camera} facing={facing} />
+      <SafeAreaView style={styles.cameraOverlay} pointerEvents="box-none">
+        <View style={styles.topRow}>
+          <View style={styles.flex}>
+            <SpaceSelector
+              spaces={spaces}
+              activeSpaceId={activeSpaceId}
+              onSelect={setActiveSpaceId}
+              compact
+              onCamera
+            />
+          </View>
+          <TouchableOpacity
+            style={styles.iconCircle}
+            onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))}
+          >
+            <Ionicons name="camera-reverse-outline" size={22} color={theme.colors.onPhoto} />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.bottomControls}>
+          {activeChallenge && (
+            <View style={styles.challengeBanner}>
+              <Text style={styles.challengeBannerText} numberOfLines={1}>
+                {activeChallenge.challenge.emoji} Reto: {activeChallenge.challenge.title}
+              </Text>
             </View>
-            <TouchableOpacity
-              style={styles.iconCircle}
-              onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))}
-            >
-              <Ionicons name="camera-reverse-outline" size={22} color={theme.colors.onPhoto} />
-            </TouchableOpacity>
-          </View>
+          )}
 
-          <View style={styles.bottomControls}>
-            {activeChallenge && (
-              <View style={styles.challengeBanner}>
-                <Text style={styles.challengeBannerText} numberOfLines={1}>
-                  {activeChallenge.challenge.emoji} Reto: {activeChallenge.challenge.title}
-                </Text>
-              </View>
-            )}
-
-            <TouchableOpacity style={styles.shutterOuter} onPress={handleCapture} activeOpacity={0.85}>
-              <View style={styles.shutterInner} />
-            </TouchableOpacity>
-          </View>
-        </SafeAreaView>
-      </CameraView>
+          <TouchableOpacity style={styles.shutterOuter} onPress={handleCapture} activeOpacity={0.85}>
+            <View style={styles.shutterInner} />
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
     </View>
   );
 }
@@ -335,7 +334,11 @@ const createStyles = (theme: MiraTheme) =>
     primaryBtnText: { color: theme.colors.onAccent, fontFamily: theme.fonts.bold, fontSize: 15 },
     camera: { flex: 1 },
     cameraOverlay: {
-      flex: 1,
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
       justifyContent: 'space-between',
       paddingVertical: 12,
     },

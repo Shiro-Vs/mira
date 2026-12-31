@@ -16,59 +16,55 @@ export function AnimatedSplash({ ready, onFinish }: AnimatedSplashProps) {
   const scale = useRef(new Animated.Value(0.84)).current;
   const contentOpacity = useRef(new Animated.Value(0)).current;
   const containerOpacity = useRef(new Animated.Value(1)).current;
-  const hasPlayedIntro = useRef(false);
-  const hasPlayedOutro = useRef(false);
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
 
   // Fase 1: aparece suavemente y crece un poco
   useEffect(() => {
-    if (hasPlayedIntro.current) return;
-    hasPlayedIntro.current = true;
-
     Animated.parallel([
       Animated.timing(contentOpacity, {
         toValue: 1,
-        duration: 520,
+        duration: 480,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(scale, {
         toValue: 1.08,
-        duration: 950,
+        duration: 900,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
     ]).start();
   }, [contentOpacity, scale]);
 
-  // Fase 2: cuando la app y fuentes están listas, hace pausa breve y se desvanece
+  // Fase 2: cuando la app y fuentes están listas, pausa breve y fade-out limpio
   useEffect(() => {
-    if (!ready || hasPlayedOutro.current) return;
-    hasPlayedOutro.current = true;
+    if (!ready) return;
 
     const timer = setTimeout(() => {
       Animated.parallel([
         Animated.timing(scale, {
           toValue: 1.15,
-          duration: 420,
+          duration: 380,
           easing: Easing.in(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(containerOpacity, {
           toValue: 0,
-          duration: 420,
+          duration: 380,
           easing: Easing.inOut(Easing.cubic),
           useNativeDriver: true,
         }),
-      ]).start(({ finished }) => {
-        if (finished) onFinish();
+      ]).start(() => {
+        onFinishRef.current();
       });
-    }, 1050);
+    }, 950);
 
     return () => clearTimeout(timer);
-  }, [ready, scale, containerOpacity, onFinish]);
+  }, [ready, scale, containerOpacity]);
 
   return (
-    <Animated.View style={[styles.container, { opacity: containerOpacity }]}>
+    <Animated.View pointerEvents="none" style={[styles.container, { opacity: containerOpacity }]}>
       <Animated.View style={[styles.center, { opacity: contentOpacity, transform: [{ scale }] }]}>
         <MiraLogo size={108} />
         <Text style={styles.wordmark}>MIRA</Text>
@@ -99,6 +95,6 @@ const createStyles = (theme: MiraTheme) =>
       fontSize: 30,
       fontFamily: theme.fonts.extrabold,
       letterSpacing: 7,
-      paddingLeft: 7, // compensa el letterSpacing para centrado óptico
+      paddingLeft: 7,
     },
   });
