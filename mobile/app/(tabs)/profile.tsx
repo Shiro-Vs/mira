@@ -1,13 +1,22 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMira } from '../../src/context/MiraContext';
-import { theme } from '../../src/constants/theme';
+import { useTheme, type ThemePreference } from '../../src/context/ThemeContext';
+import type { MiraTheme } from '../../src/constants/theme';
+
+const THEME_OPTIONS: Array<{ key: ThemePreference; label: string; icon: 'contrast-outline' | 'sunny-outline' | 'moon-outline' }> = [
+  { key: 'system', label: 'Auto', icon: 'contrast-outline' },
+  { key: 'light', label: 'Claro', icon: 'sunny-outline' },
+  { key: 'dark', label: 'Oscuro', icon: 'moon-outline' },
+];
 
 export default function ProfileScreen() {
   const { session, profile, spaces, signOut } = useMira();
+  const { theme, preference, setPreference } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   const handleCheckUpdates = async () => {
@@ -57,6 +66,31 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        <View style={styles.themeCard}>
+          <Text style={styles.sectionLabel}>Apariencia</Text>
+          <View style={styles.segmented}>
+            {THEME_OPTIONS.map((opt) => {
+              const selected = preference === opt.key;
+              return (
+                <TouchableOpacity
+                  key={opt.key}
+                  style={[styles.segmentBtn, selected && styles.segmentBtnSelected]}
+                  onPress={() => setPreference(opt.key)}
+                >
+                  <Ionicons
+                    name={opt.icon}
+                    size={16}
+                    color={selected ? theme.colors.onAccent : theme.colors.textMuted}
+                  />
+                  <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
         <TouchableOpacity
           style={styles.updateBtn}
           onPress={handleCheckUpdates}
@@ -79,70 +113,102 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: theme.colors.bg },
-  container: { flex: 1, padding: 20, gap: 20 },
-  title: { color: theme.colors.text, fontSize: 26, fontWeight: '800' },
-  card: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    padding: 24,
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  avatar: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: theme.colors.accentSoft,
-    borderWidth: 2,
-    borderColor: theme.colors.accent,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  avatarLetter: { color: theme.colors.accent, fontSize: 28, fontWeight: '800' },
-  name: { color: theme.colors.text, fontSize: 20, fontWeight: '700' },
-  email: { color: theme.colors.textMuted, fontSize: 14 },
-  statsRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 14,
-    width: '100%',
-  },
-  statBox: {
-    flex: 1,
-    backgroundColor: theme.colors.surfaceAlt,
-    borderRadius: theme.radius.md,
-    padding: 12,
-    alignItems: 'center',
-  },
-  statNum: { color: theme.colors.text, fontSize: 16, fontWeight: '800' },
-  statLabel: { color: theme.colors.textMuted, fontSize: 12, marginTop: 2 },
-  updateBtn: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
-    paddingVertical: 15,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  updateText: { color: theme.colors.accent, fontWeight: '700', fontSize: 15 },
-  logoutBtn: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
-    paddingVertical: 15,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  logoutText: { color: theme.colors.danger, fontWeight: '700', fontSize: 15 },
-});
+const createStyles = (theme: MiraTheme) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: theme.colors.bg },
+    container: { flex: 1, padding: 20, gap: 16 },
+    title: { color: theme.colors.text, fontSize: 26, fontWeight: '800' },
+    card: {
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.radius.lg,
+      padding: 24,
+      alignItems: 'center',
+      gap: 8,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    avatar: {
+      width: 72,
+      height: 72,
+      borderRadius: 36,
+      backgroundColor: theme.colors.accentSoft,
+      borderWidth: 2,
+      borderColor: theme.colors.accent,
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginBottom: 4,
+    },
+    avatarLetter: { color: theme.colors.accent, fontSize: 28, fontWeight: '800' },
+    name: { color: theme.colors.text, fontSize: 20, fontWeight: '700' },
+    email: { color: theme.colors.textMuted, fontSize: 14 },
+    statsRow: {
+      flexDirection: 'row',
+      gap: 12,
+      marginTop: 14,
+      width: '100%',
+    },
+    statBox: {
+      flex: 1,
+      backgroundColor: theme.colors.surfaceAlt,
+      borderRadius: theme.radius.md,
+      padding: 12,
+      alignItems: 'center',
+    },
+    statNum: { color: theme.colors.text, fontSize: 16, fontWeight: '800' },
+    statLabel: { color: theme.colors.textMuted, fontSize: 12, marginTop: 2 },
+    themeCard: {
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.radius.lg,
+      padding: 16,
+      gap: 10,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    sectionLabel: { color: theme.colors.textMuted, fontSize: 12, fontWeight: '700' },
+    segmented: {
+      flexDirection: 'row',
+      gap: 8,
+    },
+    segmentBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: theme.colors.surfaceAlt,
+      paddingVertical: 10,
+      borderRadius: theme.radius.md,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    segmentBtnSelected: {
+      backgroundColor: theme.colors.accent,
+      borderColor: theme.colors.accent,
+    },
+    segmentText: { color: theme.colors.textMuted, fontSize: 13, fontWeight: '700' },
+    segmentTextSelected: { color: theme.colors.onAccent },
+    updateBtn: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.radius.md,
+      paddingVertical: 15,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    updateText: { color: theme.colors.accent, fontWeight: '700', fontSize: 15 },
+    logoutBtn: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.radius.md,
+      paddingVertical: 15,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    logoutText: { color: theme.colors.danger, fontWeight: '700', fontSize: 15 },
+  });

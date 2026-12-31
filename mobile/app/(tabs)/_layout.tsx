@@ -1,9 +1,11 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { theme } from '../../src/constants/theme';
+import { useTheme } from '../../src/context/ThemeContext';
 
 export default function TabLayout() {
+  const { theme } = useTheme();
+
   return (
     <Tabs
       screenOptions={{
@@ -28,7 +30,11 @@ export default function TabLayout() {
         options={{
           title: 'Cámara',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="camera" size={size} color={typeof color === 'string' ? color : theme.colors.textMuted} />
+            <Ionicons
+              name="camera"
+              size={size}
+              color={typeof color === 'string' ? color : theme.colors.textMuted}
+            />
           ),
         }}
       />
@@ -37,7 +43,11 @@ export default function TabLayout() {
         options={{
           title: 'Calendario',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="calendar" size={size} color={typeof color === 'string' ? color : theme.colors.textMuted} />
+            <Ionicons
+              name="calendar"
+              size={size}
+              color={typeof color === 'string' ? color : theme.colors.textMuted}
+            />
           ),
         }}
       />
@@ -46,7 +56,11 @@ export default function TabLayout() {
         options={{
           title: 'Espacios',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="people" size={size} color={typeof color === 'string' ? color : theme.colors.textMuted} />
+            <Ionicons
+              name="people"
+              size={size}
+              color={typeof color === 'string' ? color : theme.colors.textMuted}
+            />
           ),
         }}
       />
@@ -55,7 +69,11 @@ export default function TabLayout() {
         options={{
           title: 'Perfil',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person" size={size} color={typeof color === 'string' ? color : theme.colors.textMuted} />
+            <Ionicons
+              name="person"
+              size={size}
+              color={typeof color === 'string' ? color : theme.colors.textMuted}
+            />
           ),
         }}
       />

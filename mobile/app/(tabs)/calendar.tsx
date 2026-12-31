@@ -13,7 +13,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAudioPlayer } from 'expo-audio';
 import { SpaceSelector } from '../../src/components/SpaceSelector';
 import { useMira } from '../../src/context/MiraContext';
-import { theme } from '../../src/constants/theme';
+import { useTheme } from '../../src/context/ThemeContext';
+import type { MiraTheme } from '../../src/constants/theme';
 import { supabase } from '../../src/lib/supabase';
 import type { Moment, Profile } from '../../src/types/mira';
 
@@ -23,7 +24,7 @@ const MONTHS = [
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
 ];
 
-function VoicePlayerButton({ uri }: { uri: string }) {
+function VoicePlayerButton({ uri, styles, iconColor }: { uri: string; styles: ReturnType<typeof createStyles>; iconColor: string }) {
   const player = useAudioPlayer(uri);
   const [playing, setPlaying] = useState(false);
 
@@ -40,13 +41,16 @@ function VoicePlayerButton({ uri }: { uri: string }) {
 
   return (
     <TouchableOpacity style={styles.audioBtn} onPress={toggle}>
-      <Ionicons name={playing ? 'pause' : 'play'} size={15} color={theme.colors.white} />
+      <Ionicons name={playing ? 'pause' : 'play'} size={15} color={iconColor} />
       <Text style={styles.audioBtnText}>{playing ? 'Pausar voz' : 'Escuchar nota de voz'}</Text>
     </TouchableOpacity>
   );
 }
 
 export default function CalendarScreen() {
+  const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+
   const { spaces, activeSpaceId, setActiveSpaceId } = useMira();
   const [cursor, setCursor] = useState(() => {
     const now = new Date();
@@ -116,7 +120,7 @@ export default function CalendarScreen() {
   const calendarCells = useMemo(() => {
     const firstDay = new Date(cursor.year, cursor.month, 1);
     const daysInMonth = new Date(cursor.year, cursor.month + 1, 0).getDate();
-    const startOffset = (firstDay.getDay() + 6) % 7; // lunes = 0
+    const startOffset = (firstDay.getDay() + 6) % 7;
     const cells: Array<{ day: number | null; key: string }> = [];
 
     for (let i = 0; i < startOffset; i++) {
@@ -238,7 +242,13 @@ export default function CalendarScreen() {
 
                   {m.note ? <Text style={styles.momentNote}>{m.note}</Text> : null}
 
-                  {m.audio_url ? <VoicePlayerButton uri={m.audio_url} /> : null}
+                  {m.audio_url ? (
+                    <VoicePlayerButton
+                      uri={m.audio_url}
+                      styles={styles}
+                      iconColor={theme.colors.text}
+                    />
+                  ) : null}
 
                   {m.ai_status === 'done' && (m.ai_description || m.ai_transcript) ? (
                     <View style={styles.aiBox}>
@@ -274,121 +284,126 @@ export default function CalendarScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: theme.colors.bg },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 10,
-  },
-  title: { color: theme.colors.text, fontSize: 26, fontWeight: '800' },
-  selectorWrap: { marginBottom: 8 },
-  scrollContent: { paddingHorizontal: 16, paddingBottom: 32 },
-  monthBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginVertical: 10,
-  },
-  navBtn: {
-    padding: 8,
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.full,
-  },
-  monthLabel: { color: theme.colors.text, fontSize: 17, fontWeight: '700' },
-  weekRow: { flexDirection: 'row', marginBottom: 8 },
-  weekday: {
-    flex: 1,
-    textAlign: 'center',
-    color: theme.colors.textMuted,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  dayCell: {
-    width: '14.285%',
-    aspectRatio: 0.88,
-    padding: 3,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: 12,
-  },
-  dayCellSelected: {
-    borderWidth: 2,
-    borderColor: theme.colors.accent,
-  },
-  dayThumb: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 10,
-  },
-  dayOverlay: {
-    position: 'absolute',
-    top: 3,
-    left: 3,
-    right: 3,
-    bottom: 3,
-    borderRadius: 10,
-    backgroundColor: 'rgba(0,0,0,0.28)',
-    justifyContent: 'space-between',
-    padding: 4,
-  },
-  dayNum: { color: theme.colors.textMuted, fontSize: 13, fontWeight: '600' },
-  dayNumLight: { color: theme.colors.white, fontSize: 12, fontWeight: '800' },
-  countBadge: {
-    alignSelf: 'flex-end',
-    backgroundColor: theme.colors.accent,
-    borderRadius: 99,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-  },
-  countBadgeText: { color: theme.colors.white, fontSize: 10, fontWeight: '800' },
-  detailSection: { marginTop: 20, gap: 12 },
-  detailTitle: { color: theme.colors.text, fontSize: 18, fontWeight: '700' },
-  emptyDay: { color: theme.colors.textMuted, fontSize: 14 },
-  momentCard: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    padding: 14,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  momentHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  authorName: { color: theme.colors.text, fontWeight: '700', fontSize: 15 },
-  momentTime: { color: theme.colors.textMuted, fontSize: 12 },
-  momentPhoto: { width: '100%', aspectRatio: 4 / 5, borderRadius: theme.radius.md },
-  momentNote: { color: theme.colors.text, fontSize: 15, lineHeight: 21 },
-  audioBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    backgroundColor: theme.colors.surfaceAlt,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: theme.radius.full,
-  },
-  audioBtnText: { color: theme.colors.white, fontSize: 13, fontWeight: '600' },
-  aiBox: {
-    backgroundColor: theme.colors.surfaceAlt,
-    borderRadius: theme.radius.md,
-    padding: 12,
-    gap: 6,
-  },
-  aiLabel: { color: theme.colors.secondary, fontSize: 12, fontWeight: '700' },
-  aiText: { color: theme.colors.text, fontSize: 13, lineHeight: 19 },
-  aiTranscript: { color: theme.colors.textMuted, fontSize: 13, fontStyle: 'italic' },
-  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
-  tag: {
-    backgroundColor: 'rgba(108, 229, 177, 0.14)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: theme.radius.full,
-  },
-  tagText: { color: theme.colors.secondary, fontSize: 11, fontWeight: '600' },
-  aiPending: { color: theme.colors.textMuted, fontSize: 12 },
-});
+const createStyles = (theme: MiraTheme) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: theme.colors.bg },
+    header: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: 20,
+      paddingTop: 8,
+      paddingBottom: 10,
+    },
+    title: { color: theme.colors.text, fontSize: 26, fontWeight: '800' },
+    selectorWrap: { marginBottom: 8 },
+    scrollContent: { paddingHorizontal: 16, paddingBottom: 32 },
+    monthBar: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginVertical: 10,
+    },
+    navBtn: {
+      padding: 8,
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.radius.full,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    monthLabel: { color: theme.colors.text, fontSize: 17, fontWeight: '700' },
+    weekRow: { flexDirection: 'row', marginBottom: 8 },
+    weekday: {
+      flex: 1,
+      textAlign: 'center',
+      color: theme.colors.textMuted,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    grid: { flexDirection: 'row', flexWrap: 'wrap' },
+    dayCell: {
+      width: '14.285%',
+      aspectRatio: 0.88,
+      padding: 3,
+      justifyContent: 'center',
+      alignItems: 'center',
+      borderRadius: 12,
+    },
+    dayCellSelected: {
+      borderWidth: 2,
+      borderColor: theme.colors.accent,
+    },
+    dayThumb: {
+      width: '100%',
+      height: '100%',
+      borderRadius: 10,
+    },
+    dayOverlay: {
+      position: 'absolute',
+      top: 3,
+      left: 3,
+      right: 3,
+      bottom: 3,
+      borderRadius: 10,
+      backgroundColor: theme.colors.overlaySoft,
+      justifyContent: 'space-between',
+      padding: 4,
+    },
+    dayNum: { color: theme.colors.textMuted, fontSize: 13, fontWeight: '600' },
+    dayNumLight: { color: theme.colors.onPhoto, fontSize: 12, fontWeight: '800' },
+    countBadge: {
+      alignSelf: 'flex-end',
+      backgroundColor: theme.colors.accent,
+      borderRadius: 99,
+      paddingHorizontal: 5,
+      paddingVertical: 1,
+    },
+    countBadgeText: { color: theme.colors.onAccent, fontSize: 10, fontWeight: '800' },
+    detailSection: { marginTop: 20, gap: 12 },
+    detailTitle: { color: theme.colors.text, fontSize: 18, fontWeight: '700' },
+    emptyDay: { color: theme.colors.textMuted, fontSize: 14 },
+    momentCard: {
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.radius.lg,
+      padding: 14,
+      gap: 10,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    momentHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    authorName: { color: theme.colors.text, fontWeight: '700', fontSize: 15 },
+    momentTime: { color: theme.colors.textMuted, fontSize: 12 },
+    momentPhoto: { width: '100%', aspectRatio: 4 / 5, borderRadius: theme.radius.md },
+    momentNote: { color: theme.colors.text, fontSize: 15, lineHeight: 21 },
+    audioBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: 6,
+      backgroundColor: theme.colors.surfaceAlt,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: theme.radius.full,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    audioBtnText: { color: theme.colors.text, fontSize: 13, fontWeight: '600' },
+    aiBox: {
+      backgroundColor: theme.colors.surfaceAlt,
+      borderRadius: theme.radius.md,
+      padding: 12,
+      gap: 6,
+    },
+    aiLabel: { color: theme.colors.secondary, fontSize: 12, fontWeight: '700' },
+    aiText: { color: theme.colors.text, fontSize: 13, lineHeight: 19 },
+    aiTranscript: { color: theme.colors.textMuted, fontSize: 13, fontStyle: 'italic' },
+    tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
+    tag: {
+      backgroundColor: theme.colors.secondarySoft,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: theme.radius.full,
+    },
+    tagText: { color: theme.colors.secondary, fontSize: 11, fontWeight: '600' },
+    aiPending: { color: theme.colors.textMuted, fontSize: 12 },
+  });

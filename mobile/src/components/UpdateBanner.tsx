@@ -1,9 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Updates from 'expo-updates';
-import { theme } from '../constants/theme';
+import { useTheme } from '../context/ThemeContext';
+import type { MiraTheme } from '../constants/theme';
 
 export function UpdateBanner() {
+  const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [updating, setUpdating] = useState(false);
 
@@ -41,7 +44,7 @@ export function UpdateBanner() {
       <Text style={styles.text}>Nueva actualización de Mira lista ✨</Text>
       <TouchableOpacity style={styles.btn} onPress={handleApplyUpdate} disabled={updating}>
         {updating ? (
-          <ActivityIndicator size="small" color={theme.colors.white} />
+          <ActivityIndicator size="small" color={theme.colors.onAccent} />
         ) : (
           <Text style={styles.btnText}>Actualizar</Text>
         )}
@@ -50,35 +53,36 @@ export function UpdateBanner() {
   );
 }
 
-const styles = StyleSheet.create({
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: theme.colors.surfaceAlt,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.accent,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    gap: 10,
-  },
-  text: {
-    color: theme.colors.text,
-    fontSize: 13,
-    fontWeight: '600',
-    flex: 1,
-  },
-  btn: {
-    backgroundColor: theme.colors.accent,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: theme.radius.full,
-    minWidth: 88,
-    alignItems: 'center',
-  },
-  btnText: {
-    color: theme.colors.white,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-});
+const createStyles = (theme: MiraTheme) =>
+  StyleSheet.create({
+    banner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: theme.colors.highlightSoft,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.colors.highlight,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      gap: 10,
+    },
+    text: {
+      color: theme.colors.text,
+      fontSize: 13,
+      fontWeight: '600',
+      flex: 1,
+    },
+    btn: {
+      backgroundColor: theme.colors.accent,
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      borderRadius: theme.radius.full,
+      minWidth: 88,
+      alignItems: 'center',
+    },
+    btnText: {
+      color: theme.colors.onAccent,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+  });

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -16,7 +16,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { SpaceSelector } from '../../src/components/SpaceSelector';
 import { useMira } from '../../src/context/MiraContext';
-import { theme } from '../../src/constants/theme';
+import { useTheme } from '../../src/context/ThemeContext';
+import type { MiraTheme } from '../../src/constants/theme';
 
 const QUICK_NUDGES = [
   '¿Qué estás haciendo? 👋',
@@ -28,6 +29,9 @@ const CHALLENGE_EMOJIS = ['🎯', '📸', '☕', '🌅', '🔥', '🍽️', '�
 
 export default function SpacesScreen() {
   const router = useRouter();
+  const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+
   const {
     spaces,
     activeSpace,
@@ -145,7 +149,6 @@ export default function SpacesScreen() {
 
         {activeSpace && (
           <>
-            {/* Tarjeta del espacio activo + botón de Toque */}
             <View style={styles.card}>
               <View style={styles.spaceHeader}>
                 <View>
@@ -193,14 +196,13 @@ export default function SpacesScreen() {
                 disabled={busy}
               >
                 {busy ? (
-                  <ActivityIndicator color={theme.colors.white} />
+                  <ActivityIndicator color={theme.colors.onAccent} />
                 ) : (
                   <Text style={styles.nudgeBtnText}>Dar un toque 👋</Text>
                 )}
               </TouchableOpacity>
             </View>
 
-            {/* Reto semanal del espacio (creado por cualquier miembro) */}
             <View style={styles.card}>
               {activeChallenge && !editingChallenge ? (
                 <>
@@ -209,7 +211,9 @@ export default function SpacesScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.challengeKicker}>
                         RETO DE LA SEMANA
-                        {activeChallenge.createdByName ? ` · POR ${activeChallenge.createdByName.toUpperCase()}` : ''}
+                        {activeChallenge.createdByName
+                          ? ` · POR ${activeChallenge.createdByName.toUpperCase()}`
+                          : ''}
                       </Text>
                       <Text style={styles.challengeTitle}>{activeChallenge.challenge.title}</Text>
                     </View>
@@ -229,7 +233,7 @@ export default function SpacesScreen() {
                       style={[styles.secondaryBtn, { flex: 1 }]}
                       onPress={() => router.push('/(tabs)')}
                     >
-                      <Ionicons name="camera-outline" size={18} color={theme.colors.white} />
+                      <Ionicons name="camera-outline" size={18} color={theme.colors.text} />
                       <Text style={styles.secondaryBtnText}>Completar</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -253,7 +257,7 @@ export default function SpacesScreen() {
                     </Text>
                     {activeChallenge && (
                       <TouchableOpacity onPress={() => setEditingChallenge(false)}>
-                        <Text style={{ color: theme.colors.textMuted, fontSize: 13 }}>Cancelar</Text>
+                        <Text style={styles.cancelLink}>Cancelar</Text>
                       </TouchableOpacity>
                     )}
                   </View>
@@ -301,7 +305,6 @@ export default function SpacesScreen() {
           </>
         )}
 
-        {/* Crear nuevo espacio (2 a 4 personas) */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Crear nuevo espacio</Text>
           <TextInput
@@ -319,7 +322,11 @@ export default function SpacesScreen() {
                 style={[styles.numBtn, maxMembers === num && styles.numBtnActive]}
                 onPress={() => setMaxMembers(num)}
               >
-                <Text style={styles.numBtnText}>{num}</Text>
+                <Text
+                  style={[styles.numBtnText, maxMembers === num && styles.numBtnTextActive]}
+                >
+                  {num}
+                </Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -328,7 +335,6 @@ export default function SpacesScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Unirse con código */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Unirse con código</Text>
           <View style={styles.joinRow}>
@@ -351,119 +357,122 @@ export default function SpacesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: theme.colors.bg },
-  scroll: { padding: 16, gap: 16, paddingBottom: 36 },
-  title: { color: theme.colors.text, fontSize: 26, fontWeight: '800' },
-  card: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    padding: 16,
-    gap: 12,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  cardTitle: { color: theme.colors.text, fontSize: 16, fontWeight: '700' },
-  spaceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  spaceName: { color: theme.colors.text, fontSize: 20, fontWeight: '800' },
-  spaceSub: { color: theme.colors.textMuted, fontSize: 13, marginTop: 2 },
-  codePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: theme.colors.accentSoft,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: theme.radius.full,
-  },
-  codeText: { color: theme.colors.accent, fontWeight: '800', letterSpacing: 1 },
-  membersRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  memberChip: {
-    backgroundColor: theme.colors.surfaceAlt,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: theme.radius.full,
-  },
-  memberChipText: { color: theme.colors.text, fontSize: 12, fontWeight: '600' },
-  sectionMini: { color: theme.colors.textMuted, fontSize: 12, fontWeight: '700', marginTop: 4 },
-  nudgeChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  nudgeChip: {
-    backgroundColor: theme.colors.surfaceAlt,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: theme.radius.full,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  nudgeChipSelected: {
-    borderColor: theme.colors.accent,
-    backgroundColor: theme.colors.accentSoft,
-  },
-  nudgeChipText: { color: theme.colors.text, fontSize: 12 },
-  nudgeBtn: {
-    backgroundColor: theme.colors.accent,
-    borderRadius: theme.radius.md,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  nudgeBtnText: { color: theme.colors.white, fontWeight: '800', fontSize: 15 },
-  challengeTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  challengeEmoji: { fontSize: 30 },
-  challengeKicker: { color: theme.colors.secondary, fontSize: 11, fontWeight: '800' },
-  challengeTitle: { color: theme.colors.text, fontSize: 17, fontWeight: '700' },
-  challengeDesc: { color: theme.colors.textMuted, fontSize: 14, lineHeight: 20 },
-  progressBadge: {
-    backgroundColor: 'rgba(108, 229, 177, 0.16)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: theme.radius.full,
-  },
-  progressBadgeText: { color: theme.colors.secondary, fontWeight: '800', fontSize: 13 },
-  secondaryBtn: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: theme.colors.surfaceAlt,
-    borderRadius: theme.radius.md,
-    paddingVertical: 13,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  secondaryBtnText: { color: theme.colors.white, fontWeight: '700', fontSize: 14 },
-  input: {
-    backgroundColor: theme.colors.surfaceAlt,
-    color: theme.colors.text,
-    borderRadius: theme.radius.md,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  limitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  limitLabel: { color: theme.colors.textMuted, fontSize: 13, marginRight: 4 },
-  numBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: theme.colors.surfaceAlt,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  numBtnActive: {
-    backgroundColor: theme.colors.accent,
-    borderColor: theme.colors.accent,
-  },
-  numBtnText: { color: theme.colors.white, fontWeight: '700' },
-  joinRow: { flexDirection: 'row', gap: 8 },
-  joinBtn: {
-    backgroundColor: theme.colors.accent,
-    paddingHorizontal: 18,
-    borderRadius: theme.radius.md,
-    justifyContent: 'center',
-  },
-  joinBtnText: { color: theme.colors.white, fontWeight: '700' },
-});
+const createStyles = (theme: MiraTheme) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: theme.colors.bg },
+    scroll: { padding: 16, gap: 16, paddingBottom: 36 },
+    title: { color: theme.colors.text, fontSize: 26, fontWeight: '800' },
+    card: {
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.radius.lg,
+      padding: 16,
+      gap: 12,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    cardTitle: { color: theme.colors.text, fontSize: 16, fontWeight: '700' },
+    cancelLink: { color: theme.colors.textMuted, fontSize: 13 },
+    spaceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    spaceName: { color: theme.colors.text, fontSize: 20, fontWeight: '800' },
+    spaceSub: { color: theme.colors.textMuted, fontSize: 13, marginTop: 2 },
+    codePill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: theme.colors.accentSoft,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: theme.radius.full,
+    },
+    codeText: { color: theme.colors.accent, fontWeight: '800', letterSpacing: 1 },
+    membersRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    memberChip: {
+      backgroundColor: theme.colors.surfaceAlt,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: theme.radius.full,
+    },
+    memberChipText: { color: theme.colors.text, fontSize: 12, fontWeight: '600' },
+    sectionMini: { color: theme.colors.textMuted, fontSize: 12, fontWeight: '700', marginTop: 4 },
+    nudgeChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    nudgeChip: {
+      backgroundColor: theme.colors.surfaceAlt,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      borderRadius: theme.radius.full,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    nudgeChipSelected: {
+      borderColor: theme.colors.accent,
+      backgroundColor: theme.colors.accentSoft,
+    },
+    nudgeChipText: { color: theme.colors.text, fontSize: 12 },
+    nudgeBtn: {
+      backgroundColor: theme.colors.accent,
+      borderRadius: theme.radius.md,
+      paddingVertical: 14,
+      alignItems: 'center',
+    },
+    nudgeBtnText: { color: theme.colors.onAccent, fontWeight: '800', fontSize: 15 },
+    challengeTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    challengeEmoji: { fontSize: 30 },
+    challengeKicker: { color: theme.colors.highlight, fontSize: 11, fontWeight: '800' },
+    challengeTitle: { color: theme.colors.text, fontSize: 17, fontWeight: '700' },
+    challengeDesc: { color: theme.colors.textMuted, fontSize: 14, lineHeight: 20 },
+    progressBadge: {
+      backgroundColor: theme.colors.secondarySoft,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: theme.radius.full,
+    },
+    progressBadgeText: { color: theme.colors.secondary, fontWeight: '800', fontSize: 13 },
+    secondaryBtn: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: theme.colors.surfaceAlt,
+      borderRadius: theme.radius.md,
+      paddingVertical: 13,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    secondaryBtnText: { color: theme.colors.text, fontWeight: '700', fontSize: 14 },
+    input: {
+      backgroundColor: theme.colors.surfaceAlt,
+      color: theme.colors.text,
+      borderRadius: theme.radius.md,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 15,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    limitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    limitLabel: { color: theme.colors.textMuted, fontSize: 13, marginRight: 4 },
+    numBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: theme.colors.surfaceAlt,
+      justifyContent: 'center',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    numBtnActive: {
+      backgroundColor: theme.colors.accent,
+      borderColor: theme.colors.accent,
+    },
+    numBtnText: { color: theme.colors.text, fontWeight: '700' },
+    numBtnTextActive: { color: theme.colors.onAccent },
+    joinRow: { flexDirection: 'row', gap: 8 },
+    joinBtn: {
+      backgroundColor: theme.colors.accent,
+      paddingHorizontal: 18,
+      borderRadius: theme.radius.md,
+      justifyContent: 'center',
+    },
+    joinBtnText: { color: theme.colors.onAccent, fontWeight: '700' },
+  });

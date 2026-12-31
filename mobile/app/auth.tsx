@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -12,9 +12,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase, isSupabaseConfigured } from '../src/lib/supabase';
-import { theme } from '../src/constants/theme';
+import { useTheme } from '../src/context/ThemeContext';
+import type { MiraTheme } from '../src/constants/theme';
 
 export default function AuthScreen() {
+  const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -128,7 +132,7 @@ export default function AuthScreen() {
             disabled={submitting}
           >
             {submitting ? (
-              <ActivityIndicator color={theme.colors.white} />
+              <ActivityIndicator color={theme.colors.onAccent} />
             ) : (
               <Text style={styles.buttonText}>
                 {mode === 'login' ? 'Entrar a Mira' : 'Crear cuenta'}
@@ -152,82 +156,83 @@ export default function AuthScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: theme.colors.bg,
-  },
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: 24,
-    gap: 24,
-  },
-  header: {
-    gap: 8,
-  },
-  brand: {
-    color: theme.colors.text,
-    fontSize: 44,
-    fontWeight: '800',
-    letterSpacing: -1.5,
-  },
-  subtitle: {
-    color: theme.colors.textMuted,
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  warningBox: {
-    backgroundColor: theme.colors.accentSoft,
-    borderColor: theme.colors.accent,
-    borderWidth: 1,
-    borderRadius: theme.radius.md,
-    padding: 12,
-  },
-  warningText: {
-    color: theme.colors.text,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  card: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    padding: 20,
-    gap: 12,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  input: {
-    backgroundColor: theme.colors.surfaceAlt,
-    color: theme.colors.text,
-    borderRadius: theme.radius.md,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    fontSize: 15,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  button: {
-    backgroundColor: theme.colors.accent,
-    borderRadius: theme.radius.md,
-    paddingVertical: 15,
-    alignItems: 'center',
-    marginTop: 6,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  buttonText: {
-    color: theme.colors.white,
-    fontWeight: '700',
-    fontSize: 16,
-  },
-  switchBtn: {
-    paddingVertical: 8,
-    alignItems: 'center',
-  },
-  switchText: {
-    color: theme.colors.textMuted,
-    fontSize: 14,
-  },
-});
+const createStyles = (theme: MiraTheme) =>
+  StyleSheet.create({
+    safe: {
+      flex: 1,
+      backgroundColor: theme.colors.bg,
+    },
+    container: {
+      flex: 1,
+      justifyContent: 'center',
+      padding: 24,
+      gap: 24,
+    },
+    header: {
+      gap: 8,
+    },
+    brand: {
+      color: theme.colors.text,
+      fontSize: 44,
+      fontWeight: '800',
+      letterSpacing: -1.5,
+    },
+    subtitle: {
+      color: theme.colors.textMuted,
+      fontSize: 15,
+      lineHeight: 22,
+    },
+    warningBox: {
+      backgroundColor: theme.colors.accentSoft,
+      borderColor: theme.colors.accent,
+      borderWidth: 1,
+      borderRadius: theme.radius.md,
+      padding: 12,
+    },
+    warningText: {
+      color: theme.colors.text,
+      fontSize: 12,
+      lineHeight: 18,
+    },
+    card: {
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.radius.lg,
+      padding: 20,
+      gap: 12,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    input: {
+      backgroundColor: theme.colors.surfaceAlt,
+      color: theme.colors.text,
+      borderRadius: theme.radius.md,
+      paddingHorizontal: 14,
+      paddingVertical: 14,
+      fontSize: 15,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    button: {
+      backgroundColor: theme.colors.accent,
+      borderRadius: theme.radius.md,
+      paddingVertical: 15,
+      alignItems: 'center',
+      marginTop: 6,
+    },
+    buttonDisabled: {
+      opacity: 0.6,
+    },
+    buttonText: {
+      color: theme.colors.onAccent,
+      fontWeight: '700',
+      fontSize: 16,
+    },
+    switchBtn: {
+      paddingVertical: 8,
+      alignItems: 'center',
+    },
+    switchText: {
+      color: theme.colors.textMuted,
+      fontSize: 14,
+    },
+  });

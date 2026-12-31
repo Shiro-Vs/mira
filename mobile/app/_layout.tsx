@@ -4,11 +4,12 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import { MiraProvider, useMira } from '../src/context/MiraContext';
+import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
 import { UpdateBanner } from '../src/components/UpdateBanner';
-import { theme } from '../src/constants/theme';
 
 function RootNavigator() {
   const { session, loading, setActiveSpaceId } = useMira();
+  const { theme, isDark } = useTheme();
   const segments = useSegments();
   const router = useRouter();
 
@@ -23,7 +24,6 @@ function RootNavigator() {
     }
   }, [session, loading, segments, router]);
 
-  // Al tocar una notificación de Toque o Momento, abrir directo cámara o calendario
   useEffect(() => {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       const data = response.notification.request.content.data as {
@@ -52,7 +52,7 @@ function RootNavigator() {
 
   return (
     <>
-      <StatusBar style="light" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <UpdateBanner />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
         <Stack.Screen name="auth" />
@@ -64,8 +64,10 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <MiraProvider>
-      <RootNavigator />
-    </MiraProvider>
+    <ThemeProvider>
+      <MiraProvider>
+        <RootNavigator />
+      </MiraProvider>
+    </ThemeProvider>
   );
 }

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { theme } from '../constants/theme';
+import { useTheme } from '../context/ThemeContext';
+import type { MiraTheme } from '../constants/theme';
 import type { Space } from '../types/mira';
 
 interface Props {
@@ -8,9 +9,19 @@ interface Props {
   activeSpaceId: string | null;
   onSelect: (spaceId: string) => void;
   compact?: boolean;
+  onCamera?: boolean;
 }
 
-export function SpaceSelector({ spaces, activeSpaceId, onSelect, compact = false }: Props) {
+export function SpaceSelector({
+  spaces,
+  activeSpaceId,
+  onSelect,
+  compact = false,
+  onCamera = false,
+}: Props) {
+  const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme, onCamera), [theme, onCamera]);
+
   if (spaces.length === 0) {
     return (
       <View style={styles.emptyPill}>
@@ -47,58 +58,60 @@ export function SpaceSelector({ spaces, activeSpaceId, onSelect, compact = false
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    paddingHorizontal: 16,
-    gap: 8,
-    alignItems: 'center',
-  },
-  compactContainer: {
-    paddingHorizontal: 12,
-  },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(23, 26, 34, 0.88)',
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: theme.radius.full,
-  },
-  pillSelected: {
-    backgroundColor: theme.colors.accent,
-    borderColor: theme.colors.accent,
-  },
-  pillText: {
-    color: theme.colors.text,
-    fontSize: 13,
-    fontWeight: '600',
-    maxWidth: 140,
-  },
-  pillTextSelected: {
-    color: theme.colors.white,
-  },
-  countText: {
-    color: theme.colors.textMuted,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  countTextSelected: {
-    color: 'rgba(255,255,255,0.9)',
-  },
-  emptyPill: {
-    alignSelf: 'center',
-    backgroundColor: 'rgba(23, 26, 34, 0.85)',
-    borderRadius: theme.radius.full,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  emptyText: {
-    color: theme.colors.textMuted,
-    fontSize: 12,
-  },
-});
+const createStyles = (theme: MiraTheme, onCamera: boolean) =>
+  StyleSheet.create({
+    container: {
+      paddingHorizontal: 16,
+      gap: 8,
+      alignItems: 'center',
+    },
+    compactContainer: {
+      paddingHorizontal: 12,
+    },
+    pill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: onCamera ? theme.colors.overlayStrong : theme.colors.surface,
+      borderWidth: 1,
+      borderColor: onCamera ? theme.colors.overlayBorder : theme.colors.border,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: theme.radius.full,
+    },
+    pillSelected: {
+      backgroundColor: theme.colors.accent,
+      borderColor: theme.colors.accent,
+    },
+    pillText: {
+      color: onCamera ? theme.colors.onPhoto : theme.colors.text,
+      fontSize: 13,
+      fontWeight: '600',
+      maxWidth: 140,
+    },
+    pillTextSelected: {
+      color: theme.colors.onAccent,
+    },
+    countText: {
+      color: onCamera ? theme.colors.onPhotoMuted : theme.colors.textMuted,
+      fontSize: 11,
+      fontWeight: '600',
+    },
+    countTextSelected: {
+      color: theme.colors.onAccent,
+      opacity: 0.85,
+    },
+    emptyPill: {
+      alignSelf: 'center',
+      backgroundColor: onCamera ? theme.colors.overlayStrong : theme.colors.surface,
+      borderRadius: theme.radius.full,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderWidth: 1,
+      borderColor: onCamera ? theme.colors.overlayBorder : theme.colors.border,
+    },
+    emptyText: {
+      color: onCamera ? theme.colors.onPhotoMuted : theme.colors.textMuted,
+      fontSize: 12,
+    },
+  });

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -19,14 +19,25 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { SpaceSelector } from '../../src/components/SpaceSelector';
 import { useMira } from '../../src/context/MiraContext';
-import { theme } from '../../src/constants/theme';
+import { useTheme } from '../../src/context/ThemeContext';
+import type { MiraTheme } from '../../src/constants/theme';
 import { triggerMomentPush, uploadMediaToCloudinary } from '../../src/lib/api';
 import { supabase } from '../../src/lib/supabase';
 
 export default function CameraScreen() {
   const router = useRouter();
-  const { session, spaces, activeSpace, activeSpaceId, activeChallenge, setActiveSpaceId, refreshActiveChallenge } =
-    useMira();
+  const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+
+  const {
+    session,
+    spaces,
+    activeSpace,
+    activeSpaceId,
+    activeChallenge,
+    setActiveSpaceId,
+    refreshActiveChallenge,
+  } = useMira();
 
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<CameraType>('back');
@@ -48,7 +59,7 @@ export default function CameraScreen() {
       if (photo?.uri) {
         setCapturedUri(photo.uri);
       }
-    } catch (err) {
+    } catch {
       Alert.alert('Error', 'No se pudo tomar la foto.');
     }
   };
@@ -73,7 +84,7 @@ export default function CameraScreen() {
         setIsRecording(true);
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       }
-    } catch (err) {
+    } catch {
       setIsRecording(false);
       Alert.alert('Error de audio', 'No se pudo grabar la nota de voz.');
     }
@@ -119,7 +130,6 @@ export default function CameraScreen() {
 
       if (error) throw error;
 
-      // Avisar por push a los otros miembros del espacio (no bloqueante)
       triggerMomentPush({
         spaceId: activeSpace.id,
         spaceName: activeSpace.name,
@@ -172,8 +182,8 @@ export default function CameraScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <View style={styles.previewTopBar}>
-            <TouchableOpacity style={styles.iconCircle} onPress={handleReset} disabled={uploading}>
-              <Ionicons name="close" size={24} color={theme.colors.white} />
+            <TouchableOpacity style={styles.previewCloseBtn} onPress={handleReset} disabled={uploading}>
+              <Ionicons name="close" size={22} color={theme.colors.text} />
             </TouchableOpacity>
             <SpaceSelector
               spaces={spaces}
@@ -207,9 +217,21 @@ export default function CameraScreen() {
                 <Ionicons
                   name={isRecording ? 'stop' : audioUri ? 'checkmark-circle' : 'mic'}
                   size={18}
-                  color={theme.colors.white}
+                  color={
+                    isRecording
+                      ? theme.colors.onPhoto
+                      : audioUri
+                        ? theme.colors.secondary
+                        : theme.colors.text
+                  }
                 />
-                <Text style={styles.chipBtnText}>
+                <Text
+                  style={[
+                    styles.chipBtnText,
+                    isRecording && styles.chipBtnTextOnDark,
+                    audioUri && !isRecording && styles.chipBtnTextSuccess,
+                  ]}
+                >
                   {isRecording ? 'Detener audio' : audioUri ? 'Voz lista' : 'Nota de voz'}
                 </Text>
               </TouchableOpacity>
@@ -232,10 +254,10 @@ export default function CameraScreen() {
               disabled={uploading}
             >
               {uploading ? (
-                <ActivityIndicator color={theme.colors.white} />
+                <ActivityIndicator color={theme.colors.onAccent} />
               ) : (
                 <>
-                  <Ionicons name="paper-plane" size={18} color={theme.colors.white} />
+                  <Ionicons name="paper-plane" size={18} color={theme.colors.onAccent} />
                   <Text style={styles.sendBtnText}>
                     Enviar a {activeSpace?.name ?? 'tu espacio'}
                   </Text>
@@ -259,13 +281,14 @@ export default function CameraScreen() {
                 activeSpaceId={activeSpaceId}
                 onSelect={setActiveSpaceId}
                 compact
+                onCamera
               />
             </View>
             <TouchableOpacity
               style={styles.iconCircle}
               onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))}
             >
-              <Ionicons name="camera-reverse-outline" size={22} color={theme.colors.white} />
+              <Ionicons name="camera-reverse-outline" size={22} color={theme.colors.onPhoto} />
             </TouchableOpacity>
           </View>
 
@@ -288,153 +311,170 @@ export default function CameraScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  container: { flex: 1, backgroundColor: theme.colors.bg },
-  center: {
-    flex: 1,
-    backgroundColor: theme.colors.bg,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 28,
-    gap: 12,
-  },
-  permTitle: { color: theme.colors.text, fontSize: 22, fontWeight: '700' },
-  permText: { color: theme.colors.textMuted, textAlign: 'center', fontSize: 15, lineHeight: 22 },
-  primaryBtn: {
-    backgroundColor: theme.colors.accent,
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: theme.radius.full,
-    marginTop: 8,
-  },
-  primaryBtnText: { color: theme.colors.white, fontWeight: '700', fontSize: 15 },
-  camera: { flex: 1 },
-  cameraOverlay: {
-    flex: 1,
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingRight: 14,
-    gap: 8,
-  },
-  iconCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: 'rgba(14,16,21,0.72)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  bottomControls: {
-    alignItems: 'center',
-    gap: 16,
-    paddingBottom: 14,
-  },
-  challengeBanner: {
-    backgroundColor: 'rgba(14,16,21,0.78)',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: theme.radius.full,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.16)',
-    maxWidth: '86%',
-  },
-  challengeBannerText: {
-    color: theme.colors.white,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  shutterOuter: {
-    width: 78,
-    height: 78,
-    borderRadius: 39,
-    borderWidth: 4,
-    borderColor: theme.colors.white,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  shutterInner: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
-    backgroundColor: theme.colors.white,
-  },
-  previewTopBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 8,
-  },
-  previewImage: {
-    flex: 1,
-    marginHorizontal: 14,
-    borderRadius: theme.radius.lg,
-    backgroundColor: theme.colors.surface,
-  },
-  composerPanel: {
-    padding: 16,
-    gap: 10,
-  },
-  noteInput: {
-    backgroundColor: theme.colors.surface,
-    color: theme.colors.text,
-    borderRadius: theme.radius.md,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  composerActions: {
-    flexDirection: 'row',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  chipBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: theme.colors.surfaceAlt,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: theme.radius.full,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  chipBtnRecording: {
-    backgroundColor: theme.colors.danger,
-    borderColor: theme.colors.danger,
-  },
-  chipBtnActive: {
-    backgroundColor: '#1E3A2F',
-    borderColor: theme.colors.secondary,
-  },
-  chipBtnChallenge: {
-    backgroundColor: theme.colors.accentSoft,
-    borderColor: theme.colors.accent,
-  },
-  chipBtnText: {
-    color: theme.colors.white,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  sendBtn: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: theme.colors.accent,
-    paddingVertical: 15,
-    borderRadius: theme.radius.md,
-  },
-  sendBtnText: {
-    color: theme.colors.white,
-    fontWeight: '700',
-    fontSize: 16,
-  },
-});
+const createStyles = (theme: MiraTheme) =>
+  StyleSheet.create({
+    flex: { flex: 1 },
+    container: { flex: 1, backgroundColor: theme.colors.bg },
+    center: {
+      flex: 1,
+      backgroundColor: theme.colors.bg,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 28,
+      gap: 12,
+    },
+    permTitle: { color: theme.colors.text, fontSize: 22, fontWeight: '700' },
+    permText: { color: theme.colors.textMuted, textAlign: 'center', fontSize: 15, lineHeight: 22 },
+    primaryBtn: {
+      backgroundColor: theme.colors.accent,
+      paddingHorizontal: 24,
+      paddingVertical: 14,
+      borderRadius: theme.radius.full,
+      marginTop: 8,
+    },
+    primaryBtnText: { color: theme.colors.onAccent, fontWeight: '700', fontSize: 15 },
+    camera: { flex: 1 },
+    cameraOverlay: {
+      flex: 1,
+      justifyContent: 'space-between',
+      paddingVertical: 12,
+    },
+    topRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingRight: 14,
+      gap: 8,
+    },
+    iconCircle: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      backgroundColor: theme.colors.overlayMedium,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    previewCloseBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: theme.colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    bottomControls: {
+      alignItems: 'center',
+      gap: 16,
+      paddingBottom: 14,
+    },
+    challengeBanner: {
+      backgroundColor: theme.colors.overlayStrong,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: theme.radius.full,
+      borderWidth: 1,
+      borderColor: theme.colors.overlayBorder,
+      maxWidth: '86%',
+    },
+    challengeBannerText: {
+      color: theme.colors.onPhoto,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    shutterOuter: {
+      width: 78,
+      height: 78,
+      borderRadius: 39,
+      borderWidth: 4,
+      borderColor: theme.colors.onPhoto,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    shutterInner: {
+      width: 62,
+      height: 62,
+      borderRadius: 31,
+      backgroundColor: theme.colors.onPhoto,
+    },
+    previewTopBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      gap: 8,
+    },
+    previewImage: {
+      flex: 1,
+      marginHorizontal: 14,
+      borderRadius: theme.radius.lg,
+      backgroundColor: theme.colors.surface,
+    },
+    composerPanel: {
+      padding: 16,
+      gap: 10,
+    },
+    noteInput: {
+      backgroundColor: theme.colors.surface,
+      color: theme.colors.text,
+      borderRadius: theme.radius.md,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 15,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    composerActions: {
+      flexDirection: 'row',
+      gap: 8,
+      flexWrap: 'wrap',
+    },
+    chipBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: theme.colors.surfaceAlt,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: theme.radius.full,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    chipBtnRecording: {
+      backgroundColor: theme.colors.danger,
+      borderColor: theme.colors.danger,
+    },
+    chipBtnActive: {
+      backgroundColor: theme.colors.successSurface,
+      borderColor: theme.colors.secondary,
+    },
+    chipBtnChallenge: {
+      backgroundColor: theme.colors.highlightSoft,
+      borderColor: theme.colors.highlight,
+    },
+    chipBtnText: {
+      color: theme.colors.text,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    chipBtnTextOnDark: {
+      color: theme.colors.onPhoto,
+    },
+    chipBtnTextSuccess: {
+      color: theme.colors.secondary,
+    },
+    sendBtn: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: theme.colors.accent,
+      paddingVertical: 15,
+      borderRadius: theme.radius.md,
+    },
+    sendBtnText: {
+      color: theme.colors.onAccent,
+      fontWeight: '700',
+      fontSize: 16,
+    },
+  });
