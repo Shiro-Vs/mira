@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -34,48 +34,42 @@ function FloatingTabBar({ state, navigateToTab, insets }: FloatingTabBarProps) {
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   return (
-    <View
-      style={[
-        styles.outer,
-        { paddingBottom: Math.max(insets.bottom, 10) + 4 },
-      ]}
-    >
-      <View style={styles.capsule}>
-        {state.routes.map((route, index) => {
-          const meta = TAB_META[route.name];
-          if (!meta) return null;
+    <View style={[styles.outer, { paddingBottom: Math.max(insets.bottom, 10) + 4 }]}>
+      <View style={styles.depthBase}>
+        <View style={styles.capsule}>
+          {state.routes.map((route, index) => {
+            const meta = TAB_META[route.name];
+            if (!meta) return null;
 
-          const isFocused = state.index === index;
+            const isFocused = state.index === index;
 
-          const onPress = () => {
-            if (!isFocused) {
-              Haptics.selectionAsync();
-              navigateToTab(route.key);
-            }
-          };
+            const onPress = () => {
+              if (!isFocused) {
+                Haptics.selectionAsync();
+                navigateToTab(route.key);
+              }
+            };
 
-          return (
-            <TouchableOpacity
-              key={route.key}
-              accessibilityRole="button"
-              accessibilityState={isFocused ? { selected: true } : {}}
-              onPress={onPress}
-              activeOpacity={0.8}
-              style={[styles.item, isFocused && styles.itemActive]}
-            >
-              <Ionicons
-                name={isFocused ? meta.iconActive : meta.icon}
-                size={21}
-                color={isFocused ? theme.colors.accent : theme.colors.textMuted}
-              />
-              {isFocused && (
-                <Text style={styles.label} numberOfLines={1}>
-                  {meta.label}
-                </Text>
-              )}
-            </TouchableOpacity>
-          );
-        })}
+            return (
+              <TouchableOpacity
+                key={route.key}
+                accessibilityRole="button"
+                accessibilityLabel={meta.label}
+                accessibilityState={isFocused ? { selected: true } : {}}
+                onPress={onPress}
+                activeOpacity={0.82}
+                style={[styles.item, isFocused && styles.itemActive]}
+              >
+                <Ionicons
+                  name={isFocused ? meta.iconActive : meta.icon}
+                  size={23}
+                  color={theme.colors.onPhoto}
+                  style={!isFocused ? styles.inactiveIcon : undefined}
+                />
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
     </View>
   );
@@ -99,40 +93,35 @@ const createStyles = (theme: MiraTheme) =>
   StyleSheet.create({
     outer: {
       backgroundColor: theme.colors.bg,
-      paddingHorizontal: 18,
+      paddingHorizontal: 32,
       paddingTop: 6,
+    },
+    // Base inferior que crea el efecto 3D sutil sin sombra exagerada ni bordes
+    depthBase: {
+      backgroundColor: theme.colors.navBarDepth,
+      borderRadius: theme.radius.full,
+      paddingBottom: 4,
     },
     capsule: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      backgroundColor: theme.colors.surface,
+      justifyContent: 'space-around',
+      backgroundColor: theme.colors.navBarBg,
       borderRadius: theme.radius.full,
-      padding: 6,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      shadowColor: theme.colors.text,
-      shadowOpacity: 0.08,
-      shadowRadius: 14,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 4,
+      paddingVertical: 6,
+      paddingHorizontal: 8,
     },
     item: {
-      flexDirection: 'row',
+      width: 52,
+      height: 44,
+      borderRadius: theme.radius.full,
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 7,
-      height: 44,
-      paddingHorizontal: 15,
-      borderRadius: theme.radius.full,
     },
     itemActive: {
-      backgroundColor: theme.colors.accentSoft,
-      paddingHorizontal: 16,
+      backgroundColor: theme.colors.accent,
     },
-    label: {
-      color: theme.colors.accent,
-      fontSize: 13,
-      fontFamily: theme.fonts.bold,
+    inactiveIcon: {
+      opacity: 0.65,
     },
   });
