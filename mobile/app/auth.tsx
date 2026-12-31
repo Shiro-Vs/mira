@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   Easing,
   KeyboardAvoidingView,
@@ -21,6 +20,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Path } from 'react-native-svg';
 import { supabase, isSupabaseConfigured } from '../src/lib/supabase';
 import { useTheme } from '../src/context/ThemeContext';
+import { useToast } from '../src/context/ToastContext';
 import { palette, type MiraTheme } from '../src/constants/theme';
 import { MiraLogo } from '../src/components/MiraLogo';
 
@@ -69,6 +69,7 @@ function extractParamsFromUrl(url: string): Record<string, string> {
 
 export default function AuthScreen() {
   const { theme } = useTheme();
+  const { showToast } = useToast();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   const [mode, setMode] = useState<'login' | 'signup'>('login');
@@ -101,20 +102,25 @@ export default function AuthScreen() {
 
   const handleSubmit = async () => {
     if (!isSupabaseConfigured) {
-      Alert.alert(
-        'Falta configurar .env',
-        'Copia mobile/.env.example a mobile/.env con tus credenciales de Supabase.'
-      );
+      showToast({
+        type: 'warning',
+        title: 'Falta configurar .env',
+        message: 'Agrega tus credenciales de Supabase en mobile/.env.',
+      });
       return;
     }
 
     if (!email.trim() || !password.trim()) {
-      Alert.alert('Campos requeridos', 'Ingresa tu correo y contraseña.');
+      showToast({ type: 'warning', title: 'Campos requeridos', message: 'Ingresa tu correo y contraseña.' });
       return;
     }
 
     if (mode === 'signup' && !displayName.trim()) {
-      Alert.alert('Nombre requerido', 'Escribe cómo quieres aparecer en tus espacios.');
+      showToast({
+        type: 'warning',
+        title: 'Nombre requerido',
+        message: 'Escribe cómo quieres aparecer en tus espacios.',
+      });
       return;
     }
 
@@ -135,14 +141,15 @@ export default function AuthScreen() {
           },
         });
         if (error) throw error;
-        Alert.alert(
-          '¡Bienvenido a Mira!',
-          'Si tienes confirmación de correo activa en Supabase, revisa tu bandeja para entrar.'
-        );
+        showToast({
+          type: 'success',
+          title: '¡Bienvenido a Mira!',
+          message: 'Tu cuenta fue creada correctamente.',
+        });
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'No se pudo completar la autenticación';
-      Alert.alert('Error', msg);
+      showToast({ type: 'error', title: 'No se pudo ingresar', message: msg });
     } finally {
       setSubmitting(false);
     }
@@ -150,7 +157,7 @@ export default function AuthScreen() {
 
   const handleGoogleSignIn = async () => {
     if (!isSupabaseConfigured) {
-      Alert.alert('Falta configurar .env', 'Configura tus claves de Supabase primero.');
+      showToast({ type: 'warning', title: 'Falta configurar .env', message: 'Configura tus claves de Supabase primero.' });
       return;
     }
 
@@ -220,7 +227,7 @@ export default function AuthScreen() {
         err instanceof Error
           ? err.message
           : 'No se pudo iniciar sesión con Google. Verifica tu configuración de Google en Supabase.';
-      Alert.alert('Google Sign-In', msg);
+      showToast({ type: 'error', title: 'Google Sign-In', message: msg });
     } finally {
       setGoogleLoading(false);
     }

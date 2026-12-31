@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
   ScrollView,
@@ -59,46 +59,57 @@ export default function CalendarScreen() {
   const [moments, setMoments] = useState<Moment[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
+  const monthCacheRef = useRef<Record<string, Moment[]>>({});
 
-  const fetchMonthMoments = useCallback(async () => {
-    if (!activeSpaceId) {
-      setMoments([]);
-      return;
-    }
+  const fetchMonthMoments = useCallback(
+    async (force = false) => {
+      if (!activeSpaceId) {
+        setMoments([]);
+        return;
+      }
 
-    setLoading(true);
-    try {
-      const start = new Date(cursor.year, cursor.month, 1).toISOString();
-      const end = new Date(cursor.year, cursor.month + 1, 1).toISOString();
+      const cacheKey = `${activeSpaceId}:${cursor.year}-${cursor.month}`;
+      if (!force && monthCacheRef.current[cacheKey]) {
+        setMoments(monthCacheRef.current[cacheKey]);
+        return;
+      }
 
-      const { data, error } = await supabase
-        .from('moments')
-        .select(
+      setLoading(true);
+      try {
+        const start = new Date(cursor.year, cursor.month, 1).toISOString();
+        const end = new Date(cursor.year, cursor.month + 1, 1).toISOString();
+
+        const { data, error } = await supabase
+          .from('moments')
+          .select(
+            `
+            id, space_id, author_id, space_challenge_id, image_url, audio_url, note,
+            ai_status, ai_description, ai_transcript, ai_tags, created_at,
+            author:profiles ( id, display_name, avatar_url, expo_push_token )
           `
-          id, space_id, author_id, space_challenge_id, image_url, audio_url, note,
-          ai_status, ai_description, ai_transcript, ai_tags, created_at,
-          author:profiles ( id, display_name, avatar_url, expo_push_token )
-        `
-        )
-        .eq('space_id', activeSpaceId)
-        .gte('created_at', start)
-        .lt('created_at', end)
-        .order('created_at', { ascending: false });
+          )
+          .eq('space_id', activeSpaceId)
+          .gte('created_at', start)
+          .lt('created_at', end)
+          .order('created_at', { ascending: false });
 
-      if (error) throw error;
+        if (error) throw error;
 
-      const normalized: Moment[] = (data ?? []).map((row) => ({
-        ...row,
-        author: Array.isArray(row.author) ? row.author[0] : (row.author as Profile | undefined),
-      }));
+        const normalized: Moment[] = (data ?? []).map((row) => ({
+          ...row,
+          author: Array.isArray(row.author) ? row.author[0] : (row.author as Profile | undefined),
+        }));
 
-      setMoments(normalized);
-    } catch (err) {
-      console.warn('[calendar] Error cargando momentos:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [activeSpaceId, cursor.year, cursor.month]);
+        monthCacheRef.current[cacheKey] = normalized;
+        setMoments(normalized);
+      } catch (err) {
+        console.warn('[calendar] Error cargando momentos:', err);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [activeSpaceId, cursor.year, cursor.month]
+  );
 
   useEffect(() => {
     fetchMonthMoments();
@@ -150,7 +161,7 @@ export default function CalendarScreen() {
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
         <Text style={styles.title}>Calendario</Text>
-        <TouchableOpacity onPress={fetchMonthMoments}>
+        <TouchableOpacity onPress={() => fetchMonthMoments(true)}>
           <Ionicons name="refresh" size={20} color={theme.colors.textMuted} />
         </TouchableOpacity>
       </View>

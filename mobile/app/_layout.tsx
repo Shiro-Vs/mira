@@ -13,6 +13,7 @@ import {
 } from '@expo-google-fonts/outfit';
 import { MiraProvider, useMira } from '../src/context/MiraContext';
 import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
+import { ToastProvider } from '../src/context/ToastContext';
 import { UpdateBanner } from '../src/components/UpdateBanner';
 import { AnimatedSplash } from '../src/components/AnimatedSplash';
 
@@ -83,9 +84,11 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <ThemeProvider>
-      <MiraProvider>
-        <RootNavigator />
-      </MiraProvider>
+      <ToastProvider>
+        <MiraProvider>
+          <RootNavigator />
+        </MiraProvider>
+      </ToastProvider>
     </ThemeProvider>
   );
 }

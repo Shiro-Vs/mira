@@ -1,7 +1,6 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -23,10 +22,11 @@ import {
 import { AudioModule, RecordingPresets, useAudioRecorder } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SpaceSelector } from '../../src/components/SpaceSelector';
 import { useMira } from '../../src/context/MiraContext';
 import { useTheme } from '../../src/context/ThemeContext';
+import { useToast } from '../../src/context/ToastContext';
 import type { MiraTheme } from '../../src/constants/theme';
 import { triggerMomentPush, uploadMediaToCloudinary } from '../../src/lib/api';
 import { supabase } from '../../src/lib/supabase';
@@ -42,7 +42,15 @@ const FLASH_CYCLE: FlashMode[] = ['off', 'on', 'auto'];
 
 export default function CameraScreen() {
   const router = useRouter();
+  const [isFocused, setIsFocused] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => setIsFocused(false);
+    }, [])
+  );
   const { theme } = useTheme();
+  const { showToast } = useToast();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   const {
@@ -135,10 +143,12 @@ export default function CameraScreen() {
 
   const handleFlipCamera = async () => {
     await Haptics.selectionAsync();
-    setFacing((f) => (f === 'back' ? 'front' : 'back'));
+    setFlash('off');
     setSelectedPresetId('1x');
     setZoom(0);
     setSelectedLens(undefined);
+    setAvailableLenses([]);
+    setFacing((f) => (f === 'back' ? 'front' : 'back'));
   };
 
   const handleCapture = async () => {
@@ -150,7 +160,7 @@ export default function CameraScreen() {
         setCapturedUri(photo.uri);
       }
     } catch {
-      Alert.alert('Error', 'No se pudo tomar la foto.');
+      showToast({ type: 'error', title: 'No se pudo tomar la foto' });
     }
   };
 
@@ -166,7 +176,11 @@ export default function CameraScreen() {
       } else {
         const perm = await AudioModule.requestRecordingPermissionsAsync();
         if (!perm.granted) {
-          Alert.alert('Permiso requerido', 'Activa el micrófono para grabar notas de voz.');
+          showToast({
+            type: 'warning',
+            title: 'Permiso requerido',
+            message: 'Activa el micrófono para grabar notas de voz.',
+          });
           return;
         }
         await audioRecorder.prepareToRecordAsync();
@@ -176,7 +190,7 @@ export default function CameraScreen() {
       }
     } catch {
       setIsRecording(false);
-      Alert.alert('Error de audio', 'No se pudo grabar la nota de voz.');
+      showToast({ type: 'error', title: 'Error de audio', message: 'No se pudo grabar la nota de voz.' });
     }
   };
 
@@ -189,10 +203,12 @@ export default function CameraScreen() {
   const handleSendMoment = async () => {
     if (!capturedUri || !session?.user) return;
     if (!activeSpace) {
-      Alert.alert('Elige un espacio', 'Crea o únete a un espacio en la pestaña Espacios.', [
-        { text: 'Ir a Espacios', onPress: () => router.push('/(tabs)/spaces') },
-        { text: 'Cancelar', style: 'cancel' },
-      ]);
+      showToast({
+        type: 'warning',
+        title: 'Elige un espacio primero',
+        message: 'Crea o únete a un grupo en la pestaña Espacios.',
+      });
+      router.push('/(tabs)/spaces');
       return;
     }
 
@@ -232,10 +248,14 @@ export default function CameraScreen() {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       handleReset();
       setLinkChallenge(false);
-      Alert.alert('¡Enviado!', `Tu Mira se compartió en ${activeSpace.name}.`);
+      showToast({
+        type: 'success',
+        title: '¡Mira enviado!',
+        message: `Compartido en ${activeSpace.name}.`,
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'No se pudo enviar el momento';
-      Alert.alert('Error al enviar', msg);
+      showToast({ type: 'error', title: 'Error al enviar', message: msg });
     } finally {
       setUploading(false);
     }
@@ -415,15 +435,19 @@ export default function CameraScreen() {
       {/* Visor enmarcado con bordes redondeados */}
       <View style={styles.frameWrap}>
         <View style={styles.cameraFrame}>
-          <CameraView
-            ref={cameraRef}
-            style={styles.camera}
-            facing={facing}
-            flash={facing === 'front' && flash === 'on' ? 'screen' : flash}
-            zoom={zoom}
-            selectedLens={selectedLens}
-            onAvailableLensesChanged={handleAvailableLensesChanged}
-          />
+          {isFocused ? (
+            <CameraView
+              ref={cameraRef}
+              style={styles.camera}
+              facing={facing}
+              flash={facing === 'front' ? 'off' : flash}
+              zoom={zoom}
+              selectedLens={Platform.OS === 'ios' ? selectedLens : undefined}
+              onAvailableLensesChanged={handleAvailableLensesChanged}
+            />
+          ) : (
+            <View style={styles.camera} />
+          )}
 
           {/* Grilla 3x3 (#) opcional */}
           {showGrid && (

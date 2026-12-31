@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,6 +17,7 @@ import { SpaceSelector } from '../../src/components/SpaceSelector';
 import { Skeleton } from '../../src/components/Skeleton';
 import { useMira } from '../../src/context/MiraContext';
 import { useTheme } from '../../src/context/ThemeContext';
+import { useToast } from '../../src/context/ToastContext';
 import type { MiraTheme } from '../../src/constants/theme';
 
 const QUICK_NUDGES = [
@@ -31,6 +31,7 @@ const CHALLENGE_EMOJIS = ['🎯', '📸', '☕', '🌅', '🔥', '🍽️', '�
 export default function SpacesScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+  const { showToast } = useToast();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   const {
@@ -59,7 +60,11 @@ export default function SpacesScreen() {
   const handleCopyCode = async (code: string) => {
     await Clipboard.setStringAsync(code);
     await Haptics.selectionAsync();
-    Alert.alert('Código copiado', `Comparte "${code}" para que se unan a tu espacio.`);
+    showToast({
+      type: 'success',
+      title: 'Código copiado',
+      message: `Comparte "${code}" para que se unan a tu espacio.`,
+    });
   };
 
   const handleSendNudge = async () => {
@@ -68,10 +73,14 @@ export default function SpacesScreen() {
     try {
       await sendNudge(activeSpace.id, nudgeMessage);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert('¡Toque enviado! 👋', `Se notificó a los miembros de ${activeSpace.name}.`);
+      showToast({
+        type: 'success',
+        title: '¡Toque enviado! 👋',
+        message: `Se notificó a ${activeSpace.name}.`,
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'No se pudo enviar el toque';
-      Alert.alert('Aviso', msg);
+      showToast({ type: 'warning', title: 'Espera un momento', message: msg });
     } finally {
       setBusy(false);
     }
@@ -79,19 +88,28 @@ export default function SpacesScreen() {
 
   const handleCreateSpace = async () => {
     if (!newName.trim()) {
-      Alert.alert('Nombre requerido', 'Ponle un nombre a tu espacio (ej. "Nosotros" o "Los 4").');
+      showToast({
+        type: 'warning',
+        title: 'Nombre requerido',
+        message: 'Ponle un nombre a tu espacio (ej. "Nosotros" o "Los 4").',
+      });
       return;
     }
     setBusy(true);
     try {
       const created = await createSpace(newName.trim(), maxMembers);
       setNewName('');
-      Alert.alert(
-        'Espacio creado',
-        `Comparte el código ${created.invite_code} (máximo ${created.max_members} personas).`
-      );
+      showToast({
+        type: 'success',
+        title: 'Espacio creado',
+        message: `Código: ${created.invite_code} (máx. ${created.max_members} personas).`,
+      });
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'No se pudo crear el espacio');
+      showToast({
+        type: 'error',
+        title: 'No se pudo crear',
+        message: err instanceof Error ? err.message : 'Intenta de nuevo.',
+      });
     } finally {
       setBusy(false);
     }
@@ -100,7 +118,11 @@ export default function SpacesScreen() {
   const handleSaveChallenge = async () => {
     if (!activeSpace) return;
     if (!challengeTitle.trim()) {
-      Alert.alert('Título requerido', 'Escribe de qué trata el reto de esta semana.');
+      showToast({
+        type: 'warning',
+        title: 'Título requerido',
+        message: 'Escribe de qué trata el reto de esta semana.',
+      });
       return;
     }
     setBusy(true);
@@ -115,9 +137,17 @@ export default function SpacesScreen() {
       setChallengeDesc('');
       setEditingChallenge(false);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert('¡Reto publicado!', `Ya se avisó a los miembros de ${activeSpace.name}.`);
+      showToast({
+        type: 'success',
+        title: '¡Reto publicado!',
+        message: `Se avisó a los miembros de ${activeSpace.name}.`,
+      });
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'No se pudo guardar el reto');
+      showToast({
+        type: 'error',
+        title: 'Error',
+        message: err instanceof Error ? err.message : 'No se pudo guardar el reto.',
+      });
     } finally {
       setBusy(false);
     }
@@ -129,9 +159,17 @@ export default function SpacesScreen() {
     try {
       const joined = await joinSpaceByCode(inviteCode.trim());
       setInviteCode('');
-      Alert.alert('¡Listo!', `Te uniste a "${joined.name}".`);
+      showToast({
+        type: 'success',
+        title: '¡Te uniste!',
+        message: `Ahora eres parte de "${joined.name}".`,
+      });
     } catch (err) {
-      Alert.alert('No se pudo unir', err instanceof Error ? err.message : 'Código inválido');
+      showToast({
+        type: 'error',
+        title: 'No se pudo unir',
+        message: err instanceof Error ? err.message : 'Código inválido.',
+      });
     } finally {
       setBusy(false);
     }

@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMira } from '../../src/context/MiraContext';
 import { useTheme, type ThemePreference } from '../../src/context/ThemeContext';
+import { useToast } from '../../src/context/ToastContext';
 import type { MiraTheme } from '../../src/constants/theme';
 
 const THEME_OPTIONS: Array<{ key: ThemePreference; label: string; icon: 'contrast-outline' | 'sunny-outline' | 'moon-outline' }> = [
@@ -16,12 +17,17 @@ const THEME_OPTIONS: Array<{ key: ThemePreference; label: string; icon: 'contras
 export default function ProfileScreen() {
   const { session, profile, spaces, signOut } = useMira();
   const { theme, preference, setPreference } = useTheme();
+  const { showToast } = useToast();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   const handleCheckUpdates = async () => {
     if (__DEV__) {
-      Alert.alert('Modo desarrollo', 'Las actualizaciones OTA funcionan en el APK compilado con EAS.');
+      showToast({
+        type: 'info',
+        title: 'Modo desarrollo',
+        message: 'Las actualizaciones OTA funcionan en el APK compilado.',
+      });
       return;
     }
     setCheckingUpdate(true);
@@ -31,10 +37,10 @@ export default function ProfileScreen() {
         await Updates.fetchUpdateAsync();
         await Updates.reloadAsync();
       } else {
-        Alert.alert('Todo al día', 'Ya tienes la última versión de Mira.');
+        showToast({ type: 'success', title: 'Todo al día', message: 'Ya tienes la última versión de Mira.' });
       }
     } catch {
-      Alert.alert('Error', 'No se pudo comprobar si hay actualizaciones.');
+      showToast({ type: 'error', title: 'Error', message: 'No se pudo comprobar si hay actualizaciones.' });
     } finally {
       setCheckingUpdate(false);
     }
