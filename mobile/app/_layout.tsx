@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
@@ -14,6 +14,7 @@ import {
 import { MiraProvider, useMira } from '../src/context/MiraContext';
 import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
 import { UpdateBanner } from '../src/components/UpdateBanner';
+import { AnimatedSplash } from '../src/components/AnimatedSplash';
 
 function RootNavigator() {
   const { session, loading, setActiveSpaceId } = useMira();
@@ -25,11 +26,14 @@ function RootNavigator() {
     Outfit_700Bold,
     Outfit_800ExtraBold,
   });
+  const [splashDone, setSplashDone] = useState(false);
   const segments = useSegments();
   const router = useRouter();
 
+  const appReady = !loading && fontsLoaded;
+
   useEffect(() => {
-    if (loading) return;
+    if (!appReady) return;
     const inAuthGroup = segments[0] === 'auth';
 
     if (!session && !inAuthGroup) {
@@ -37,7 +41,7 @@ function RootNavigator() {
     } else if (session && inAuthGroup) {
       router.replace('/(tabs)');
     }
-  }, [session, loading, segments, router]);
+  }, [session, appReady, segments, router]);
 
   useEffect(() => {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
@@ -57,23 +61,22 @@ function RootNavigator() {
     return () => sub.remove();
   }, [router, setActiveSpaceId]);
 
-  if (loading || !fontsLoaded) {
-    return (
-      <View style={{ flex: 1, backgroundColor: theme.colors.bg, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color={theme.colors.accent} />
-      </View>
-    );
-  }
-
   return (
-    <>
+    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <UpdateBanner />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
-        <Stack.Screen name="auth" />
-        <Stack.Screen name="(tabs)" />
-      </Stack>
-    </>
+      {appReady && (
+        <>
+          <UpdateBanner />
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
+            <Stack.Screen name="auth" />
+            <Stack.Screen name="(tabs)" />
+          </Stack>
+        </>
+      )}
+      {!splashDone && (
+        <AnimatedSplash ready={appReady} onFinish={() => setSplashDone(true)} />
+      )}
+    </View>
   );
 }
 

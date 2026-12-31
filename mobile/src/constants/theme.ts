@@ -45,6 +45,11 @@ export const palette = {
   rosePastel: '#FDE2E7',
   roseAlphaDark: 'rgba(255, 122, 142, 0.16)',
 
+  // Colores oficiales de la marca (SVG Mira)
+  logoTerracotta: '#A04936',
+  logoClay: '#BE8270',
+  logoSand: '#CBB4A2',
+
   // Overlays para cámara y miniaturas de fotos
   scrimSoft: 'rgba(20, 17, 16, 0.30)',
   scrimMedium: 'rgba(20, 17, 16, 0.72)',
