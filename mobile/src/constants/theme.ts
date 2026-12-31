@@ -50,6 +50,12 @@ export const palette = {
   logoClay: '#BE8270',
   logoSand: '#CBB4A2',
 
+  // Colores oficiales del ícono de Google
+  googleBlue: '#4285F4',
+  googleRed: '#EA4335',
+  googleYellow: '#FBBC05',
+  googleGreen: '#34A853',
+
   // Overlays para cámara y miniaturas de fotos
   scrimSoft: 'rgba(19, 18, 20, 0.30)',
   scrimMedium: 'rgba(19, 18, 20, 0.72)',
