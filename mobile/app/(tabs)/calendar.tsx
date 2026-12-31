@@ -419,7 +419,20 @@ export default function CalendarScreen() {
                       ]}
                     >
                       <View style={styles.bubbleTop}>
-                        {!isMine && <Text style={styles.bubbleAuthor}>{authorName}</Text>}
+                        <View style={styles.bubbleAuthorRow}>
+                          {isMine && (
+                            m.author?.avatar_url ? (
+                              <Image source={{ uri: m.author.avatar_url }} style={styles.miniAvatarSmall} />
+                            ) : (
+                              <View style={styles.miniAvatarSmallFallback}>
+                                <Text style={styles.miniAvatarSmallText}>
+                                  {authorName[0]?.toUpperCase() ?? 'T'}
+                                </Text>
+                              </View>
+                            )
+                          )}
+                          <Text style={styles.bubbleAuthor}>{isMine ? 'Tú' : authorName}</Text>
+                        </View>
                         {m.space_challenge_id && (
                           <View style={styles.challengeTag}>
                             <Ionicons name="sparkles" size={11} color={theme.colors.highlight} />
@@ -445,36 +458,10 @@ export default function CalendarScreen() {
                         />
                       ) : null}
 
-                      {m.ai_status === 'done' && (m.ai_description || m.ai_transcript) ? (
-                        <View style={styles.aiBox}>
-                          <View style={styles.aiLabelRow}>
-                            <Ionicons name="sparkles" size={12} color={theme.colors.secondary} />
-                            <Text style={styles.aiLabel}>Gemini</Text>
-                          </View>
-                          {m.ai_description ? (
-                            <Text style={styles.aiText}>{m.ai_description}</Text>
-                          ) : null}
-                          {m.ai_transcript ? (
-                            <Text style={styles.aiTranscript}>“{m.ai_transcript}”</Text>
-                          ) : null}
-                          {m.ai_tags && m.ai_tags.length > 0 ? (
-                            <View style={styles.tagRow}>
-                              {m.ai_tags.map((tag) => (
-                                <View key={tag} style={styles.tag}>
-                                  <Text style={styles.tagText}>#{tag}</Text>
-                                </View>
-                              ))}
-                            </View>
-                          ) : null}
-                        </View>
-                      ) : m.ai_status === 'pending' || m.ai_status === 'processing' ? (
-                        <View style={styles.aiLabelRow}>
-                          <Ionicons name="sparkles-outline" size={12} color={theme.colors.textMuted} />
-                          <Text style={styles.aiPending}>Analizando en el próximo lote...</Text>
-                        </View>
-                      ) : null}
-
-                      <Text style={styles.bubbleTime}>{timeStr}</Text>
+                      <View style={styles.timeRow}>
+                        <Ionicons name="time-outline" size={11} color={theme.colors.textMuted} />
+                        <Text style={styles.bubbleTime}>{timeStr}</Text>
+                      </View>
                     </View>
                   </View>
                 );
@@ -677,6 +664,29 @@ const createStyles = (theme: MiraTheme) =>
       justifyContent: 'space-between',
       paddingHorizontal: 2,
     },
+    bubbleAuthorRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    miniAvatarSmall: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+    },
+    miniAvatarSmallFallback: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: theme.colors.surface,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    miniAvatarSmallText: {
+      color: theme.colors.accent,
+      fontSize: 10,
+      fontFamily: theme.fonts.extrabold,
+    },
     bubbleAuthor: {
       color: theme.colors.accent,
       fontFamily: theme.fonts.bold,
@@ -708,12 +718,17 @@ const createStyles = (theme: MiraTheme) =>
       lineHeight: 20,
       paddingHorizontal: 2,
     },
+    timeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-end',
+      gap: 4,
+      paddingHorizontal: 2,
+    },
     bubbleTime: {
       color: theme.colors.textMuted,
-      fontFamily: theme.fonts.regular,
+      fontFamily: theme.fonts.medium,
       fontSize: 11,
-      alignSelf: 'flex-end',
-      paddingHorizontal: 2,
     },
     audioBtn: {
       flexDirection: 'row',

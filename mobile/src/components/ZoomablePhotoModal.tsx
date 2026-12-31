@@ -45,13 +45,14 @@ export function ZoomablePhotoModal({ moment, onClose }: Props) {
   const pinchStartDist = useRef<number | null>(null);
   const pinchStartScale = useRef(1);
   const panStart = useRef({ x: 0, y: 0 });
-  const lastTap = useRef(0);
+  const wasPinching = useRef(false);
   const [isZoomed, setIsZoomed] = useState(false);
 
   const resetTransform = () => {
     currentScale.current = 1;
     currentPan.current = { x: 0, y: 0 };
     pinchStartDist.current = null;
+    wasPinching.current = false;
     setIsZoomed(false);
     scaleAnim.setValue(1);
     panX.setValue(0);
@@ -79,14 +80,18 @@ export function ZoomablePhotoModal({ moment, onClose }: Props) {
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_evt, gesture) =>
-        Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
+      onMoveShouldSetPanResponder: (evt, gesture) =>
+        evt.nativeEvent.touches.length >= 2 ||
+        Math.abs(gesture.dx) > 3 ||
+        Math.abs(gesture.dy) > 3,
       onPanResponderGrant: (evt) => {
         const touches = evt.nativeEvent.touches;
         if (touches.length >= 2) {
+          wasPinching.current = true;
           pinchStartDist.current = getTouchDistance(touches[0], touches[1]);
           pinchStartScale.current = currentScale.current;
         } else {
+          wasPinching.current = false;
           pinchStartDist.current = null;
           panStart.current = { ...currentPan.current };
         }
@@ -94,10 +99,11 @@ export function ZoomablePhotoModal({ moment, onClose }: Props) {
       onPanResponderMove: (evt, gesture) => {
         const touches = evt.nativeEvent.touches;
 
-        // 2 dedos: zoom libre (pinch-to-zoom)
+        // 2 dedos: zoom libre continuo e independiente (1x a 4x)
         if (touches.length >= 2) {
+          wasPinching.current = true;
           const dist = getTouchDistance(touches[0], touches[1]);
-          if (pinchStartDist.current === null || pinchStartDist.current === 0) {
+          if (pinchStartDist.current === null || pinchStartDist.current < 10) {
             pinchStartDist.current = dist;
             pinchStartScale.current = currentScale.current;
             return;
@@ -108,14 +114,26 @@ export function ZoomablePhotoModal({ moment, onClose }: Props) {
           );
           currentScale.current = nextScale;
           scaleAnim.setValue(nextScale);
-          setIsZoomed(nextScale > 1.04);
+          setIsZoomed(nextScale > 1.03);
+
+          // Si volvió cerca de 1x, centrar pan
+          if (nextScale <= 1.03) {
+            currentPan.current = { x: 0, y: 0 };
+            panX.setValue(0);
+            panY.setValue(0);
+          }
           return;
         }
 
-        // 1 dedo con zoom activo: arrastrar libremente la foto
-        if (currentScale.current > 1.04) {
+        // Si acaba de soltar uno de los 2 dedos del pinch, no disparar cierre
+        if (wasPinching.current) {
+          return;
+        }
+
+        // 1 dedo con zoom activo: moverse libremente por la foto
+        if (currentScale.current > 1.03) {
           const maxOffsetX = ((currentScale.current - 1) * screenW) / 2;
-          const maxOffsetY = ((currentScale.current - 1) * screenH * 0.68) / 2;
+          const maxOffsetY = ((currentScale.current - 1) * screenH * 0.78) / 2;
           const nx = Math.max(-maxOffsetX, Math.min(maxOffsetX, panStart.current.x + gesture.dx));
           const ny = Math.max(-maxOffsetY, Math.min(maxOffsetY, panStart.current.y + gesture.dy));
           currentPan.current = { x: nx, y: ny };
@@ -132,23 +150,16 @@ export function ZoomablePhotoModal({ moment, onClose }: Props) {
       onPanResponderRelease: (_evt, gesture) => {
         pinchStartDist.current = null;
 
-        // Detectar doble toque si casi no movió el dedo
-        if (Math.abs(gesture.dx) < 6 && Math.abs(gesture.dy) < 6) {
-          const now = Date.now();
-          if (now - lastTap.current < 280) {
-            if (currentScale.current > 1.05) {
-              animateBackToOne();
-            } else {
-              currentScale.current = 2.2;
-              setIsZoomed(true);
-              Animated.spring(scaleAnim, { toValue: 2.2, useNativeDriver: true }).start();
-            }
+        if (wasPinching.current) {
+          wasPinching.current = false;
+          if (currentScale.current <= 1.05) {
+            animateBackToOne();
           }
-          lastTap.current = now;
+          return;
         }
 
-        // Si estaba sin zoom y deslizó hacia abajo lo suficiente -> cerrar
-        if (currentScale.current <= 1.04) {
+        // Si estaba sin zoom y deslizó hacia abajo -> cerrar
+        if (currentScale.current <= 1.03) {
           if (gesture.dy > 110 || gesture.vy > 0.75) {
             Animated.timing(dismissY, {
               toValue: screenH,
@@ -172,15 +183,37 @@ export function ZoomablePhotoModal({ moment, onClose }: Props) {
     <Modal
       visible={Boolean(moment)}
       transparent={false}
+      statusBarTranslucent
       animationType="slide"
       onRequestClose={onClose}
     >
       <View style={styles.root}>
         <Animated.View style={[styles.sheet, { transform: [{ translateY: dismissY }] }]}>
-          <SafeAreaView style={styles.safe}>
-            {/* Handle superior para indicar que se desliza hacia abajo */}
-            <View style={styles.handle} />
+          {/* Imagen a pantalla completa con zoom libre de 2 dedos */}
+          <View style={styles.canvas} {...panResponder.panHandlers}>
+            {moment && (
+              <Animated.Image
+                source={{ uri: moment.image_url }}
+                style={[
+                  styles.photo,
+                  {
+                    width: screenW,
+                    height: screenH,
+                    transform: [
+                      { translateX: panX },
+                      { translateY: panY },
+                      { scale: scaleAnim },
+                    ],
+                  },
+                ]}
+                resizeMode="contain"
+              />
+            )}
+          </View>
 
+          {/* Barra superior flotante sobre la foto a pantalla completa */}
+          <SafeAreaView style={styles.topOverlay} edges={['top']} pointerEvents="box-none">
+            <View style={styles.handle} />
             <View style={styles.topBar}>
               <View style={styles.authorRow}>
                 {moment?.author?.avatar_url ? (
@@ -218,37 +251,16 @@ export function ZoomablePhotoModal({ moment, onClose }: Props) {
                 </Pressable>
               </View>
             </View>
-
-            {/* Zona de imagen con pinch-to-zoom libre y arrastre */}
-            <View style={styles.canvas} {...panResponder.panHandlers}>
-              {moment && (
-                <Animated.Image
-                  source={{ uri: moment.image_url }}
-                  style={[
-                    styles.photo,
-                    {
-                      width: screenW,
-                      height: screenH * 0.72,
-                      transform: [
-                        { translateX: panX },
-                        { translateY: panY },
-                        { scale: scaleAnim },
-                      ],
-                    },
-                  ]}
-                  resizeMode="contain"
-                />
-              )}
-            </View>
-
-            <View style={styles.footer}>
-              {moment?.note ? (
-                <Text style={styles.note}>{moment.note}</Text>
-              ) : (
-                <Text style={styles.hint}>Pellizca para hacer zoom · Desliza abajo para cerrar</Text>
-              )}
-            </View>
           </SafeAreaView>
+
+          {/* Nota abajo si existe */}
+          {moment?.note ? (
+            <SafeAreaView style={styles.bottomOverlay} edges={['bottom']} pointerEvents="none">
+              <View style={styles.notePill}>
+                <Text style={styles.note}>{moment.note}</Text>
+              </View>
+            </SafeAreaView>
+          ) : null}
         </Animated.View>
       </View>
     </Modal>
@@ -265,9 +277,20 @@ const createStyles = (theme: MiraTheme) =>
       flex: 1,
       backgroundColor: theme.colors.lightboxBg,
     },
-    safe: {
+    canvas: {
       flex: 1,
-      justifyContent: 'space-between',
+      justifyContent: 'center',
+      alignItems: 'center',
+      overflow: 'hidden',
+    },
+    photo: {
+      backgroundColor: theme.colors.lightboxBg,
+    },
+    topOverlay: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
     },
     handle: {
       width: 40,
@@ -288,33 +311,38 @@ const createStyles = (theme: MiraTheme) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
+      backgroundColor: theme.colors.overlayMedium,
+      paddingRight: 14,
+      paddingLeft: 6,
+      paddingVertical: 5,
+      borderRadius: theme.radius.full,
     },
     avatarImg: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
     },
     avatarFallback: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
       backgroundColor: theme.colors.navBarBg,
       justifyContent: 'center',
       alignItems: 'center',
     },
     avatarInitial: {
       color: theme.colors.onPhoto,
-      fontSize: 15,
+      fontSize: 14,
       fontFamily: theme.fonts.extrabold,
     },
     authorName: {
       color: theme.colors.onPhoto,
-      fontSize: 16,
+      fontSize: 14,
       fontFamily: theme.fonts.bold,
     },
     dateText: {
       color: theme.colors.onPhotoMuted,
-      fontSize: 12,
+      fontSize: 11,
       fontFamily: theme.fonts.regular,
     },
     topActions: {
@@ -326,7 +354,7 @@ const createStyles = (theme: MiraTheme) =>
       height: 36,
       paddingHorizontal: 12,
       borderRadius: 18,
-      backgroundColor: theme.colors.navBarBg,
+      backgroundColor: theme.colors.overlayMedium,
       justifyContent: 'center',
       alignItems: 'center',
     },
@@ -339,34 +367,31 @@ const createStyles = (theme: MiraTheme) =>
       width: 38,
       height: 38,
       borderRadius: 19,
-      backgroundColor: theme.colors.navBarBg,
+      backgroundColor: theme.colors.overlayMedium,
       justifyContent: 'center',
       alignItems: 'center',
     },
-    canvas: {
-      flex: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-      overflow: 'hidden',
-    },
-    photo: {
-      backgroundColor: theme.colors.lightboxBg,
-    },
-    footer: {
+    bottomOverlay: {
+      position: 'absolute',
+      bottom: 0,
+      left: 0,
+      right: 0,
       paddingHorizontal: 20,
-      paddingVertical: 14,
+      paddingBottom: 16,
       alignItems: 'center',
+    },
+    notePill: {
+      backgroundColor: theme.colors.overlayStrong,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: theme.radius.lg,
+      maxWidth: '100%',
     },
     note: {
       color: theme.colors.onPhoto,
-      fontSize: 15,
+      fontSize: 14,
       fontFamily: theme.fonts.medium,
       textAlign: 'center',
-      lineHeight: 22,
-    },
-    hint: {
-      color: theme.colors.onPhotoMuted,
-      fontSize: 12,
-      fontFamily: theme.fonts.regular,
+      lineHeight: 20,
     },
   });

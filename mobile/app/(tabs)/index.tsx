@@ -3,7 +3,7 @@ import {
   ActivityIndicator,
   BackHandler,
   Image,
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
@@ -92,6 +92,22 @@ export default function CameraScreen() {
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [linkChallenge, setLinkChallenge] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const subShow = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+    });
+    const subHide = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      subShow.remove();
+      subHide.remove();
+    };
+  }, []);
 
   const cameraRef = useRef<CameraView>(null);
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -419,13 +435,11 @@ export default function CameraScreen() {
 
   if (capturedUri) {
     const activeColorHex = getSpaceColorHex(activeSpace?.color);
+    const isKeyboardOpen = keyboardHeight > 0;
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         {spacePickerModal}
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
+        <View style={styles.flex}>
           {/* Barra superior limpia: Cerrar · Grupo · Reto */}
           <View style={styles.compactHeader}>
             <TouchableOpacity style={styles.toolBtn} onPress={handleReset} disabled={uploading}>
@@ -491,8 +505,24 @@ export default function CameraScreen() {
             )}
           </View>
 
-          {/* Compositor inferior minimalista: nota + micrófono integrados + botón enviar */}
-          <View style={styles.composerPanel}>
+          {/* Oscurecimiento suave sobre la foto al abrir el teclado (toca para cerrar teclado) */}
+          {isKeyboardOpen && (
+            <Pressable
+              style={styles.keyboardDimOverlay}
+              onPress={() => Keyboard.dismiss()}
+            />
+          )}
+
+          {/* Compositor inferior: sube pegado encima del teclado */}
+          <View
+            style={[
+              styles.composerPanel,
+              isKeyboardOpen && [
+                styles.composerFloating,
+                { bottom: Math.max(keyboardHeight - 58, 0) },
+              ],
+            ]}
+          >
             {(isRecording || audioUri) && (
               <View style={styles.voiceStatusBar}>
                 <View style={styles.voiceStatusLeft}>
@@ -577,7 +607,7 @@ export default function CameraScreen() {
               </TouchableOpacity>
             </View>
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </SafeAreaView>
     );
   }
@@ -1101,6 +1131,24 @@ const createStyles = (theme: MiraTheme) =>
       paddingTop: 12,
       paddingBottom: 14,
       gap: 10,
+      zIndex: 20,
+    },
+    composerFloating: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      backgroundColor: theme.colors.bg,
+      borderTopLeftRadius: 22,
+      borderTopRightRadius: 22,
+    },
+    keyboardDimOverlay: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: theme.colors.overlayMedium,
+      zIndex: 10,
     },
     voiceStatusBar: {
       flexDirection: 'row',
