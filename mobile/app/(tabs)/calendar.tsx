@@ -399,27 +399,36 @@ export default function CalendarScreen() {
                     key={m.id}
                     style={[styles.chatRow, isMine ? styles.chatRowMine : styles.chatRowOther]}
                   >
-                    {/* Avatar a la izquierda solo para mensajes de otros */}
-                    {!isMine && (
-                      m.author?.avatar_url ? (
-                        <Image source={{ uri: m.author.avatar_url }} style={styles.chatAvatar} />
-                      ) : (
-                        <View style={styles.chatAvatarFallback}>
-                          <Text style={styles.chatAvatarInitial}>
-                            {authorName[0]?.toUpperCase() ?? 'M'}
-                          </Text>
-                        </View>
-                      )
-                    )}
-
                     <View
                       style={[
                         styles.bubble,
                         isMine ? styles.bubbleMine : styles.bubbleOther,
                       ]}
                     >
-                      <View style={styles.bubbleTop}>
-                        <Text style={styles.bubbleAuthor}>{authorName}</Text>
+                      <View
+                        style={[
+                          styles.bubbleTop,
+                          isMine && styles.bubbleTopMine,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.bubbleAuthorRow,
+                            isMine && styles.bubbleAuthorRowMine,
+                          ]}
+                        >
+                          {m.author?.avatar_url ? (
+                            <Image source={{ uri: m.author.avatar_url }} style={styles.cardAvatar} />
+                          ) : (
+                            <View style={styles.cardAvatarFallback}>
+                              <Text style={styles.cardAvatarInitial}>
+                                {authorName[0]?.toUpperCase() ?? 'M'}
+                              </Text>
+                            </View>
+                          )}
+                          <Text style={styles.bubbleAuthor}>{authorName}</Text>
+                        </View>
+
                         {m.space_challenge_id && (
                           <View style={styles.challengeTag}>
                             <Ionicons name="sparkles" size={11} color={theme.colors.highlight} />
@@ -450,19 +459,6 @@ export default function CalendarScreen() {
                         <Text style={styles.bubbleTime}>{timeStr}</Text>
                       </View>
                     </View>
-
-                    {/* Tu avatar a la derecha para tus propios mensajes */}
-                    {isMine && (
-                      m.author?.avatar_url ? (
-                        <Image source={{ uri: m.author.avatar_url }} style={styles.chatAvatar} />
-                      ) : (
-                        <View style={styles.chatAvatarFallback}>
-                          <Text style={styles.chatAvatarInitial}>
-                            {authorName[0]?.toUpperCase() ?? 'M'}
-                          </Text>
-                        </View>
-                      )
-                    )}
                   </View>
                 );
               })}
@@ -645,10 +641,10 @@ const createStyles = (theme: MiraTheme) =>
       fontFamily: theme.fonts.extrabold,
     },
     bubble: {
-      width: '78%',
+      width: '84%',
       borderRadius: 22,
-      padding: 10,
-      gap: 8,
+      padding: 12,
+      gap: 10,
     },
     bubbleMine: {
       backgroundColor: theme.colors.accentSoft,
@@ -664,27 +660,33 @@ const createStyles = (theme: MiraTheme) =>
       justifyContent: 'space-between',
       paddingHorizontal: 2,
     },
+    bubbleTopMine: {
+      flexDirection: 'row-reverse',
+    },
     bubbleAuthorRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
+      gap: 8,
     },
-    miniAvatarSmall: {
-      width: 22,
-      height: 22,
-      borderRadius: 11,
+    bubbleAuthorRowMine: {
+      flexDirection: 'row-reverse',
     },
-    miniAvatarSmallFallback: {
-      width: 22,
-      height: 22,
-      borderRadius: 11,
-      backgroundColor: theme.colors.surface,
+    cardAvatar: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+    },
+    cardAvatarFallback: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: theme.colors.surfaceAlt,
       justifyContent: 'center',
       alignItems: 'center',
     },
-    miniAvatarSmallText: {
+    cardAvatarInitial: {
       color: theme.colors.accent,
-      fontSize: 10,
+      fontSize: 13,
       fontFamily: theme.fonts.extrabold,
     },
     bubbleAuthor: {
