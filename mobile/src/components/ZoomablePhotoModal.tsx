@@ -1,16 +1,26 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
-  Animated,
   Dimensions,
   Image,
   Modal,
-  PanResponder,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from 'react-native-gesture-handler';
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../context/ThemeContext';
 import type { MiraTheme } from '../constants/theme';
@@ -21,163 +31,89 @@ interface Props {
   onClose: () => void;
 }
 
-function getTouchDistance(
-  t1: { pageX: number; pageY: number },
-  t2: { pageX: number; pageY: number }
-): number {
-  const dx = t1.pageX - t2.pageX;
-  const dy = t1.pageY - t2.pageY;
-  return Math.sqrt(dx * dx + dy * dy);
-}
-
 export function ZoomablePhotoModal({ moment, onClose }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const { width: screenW, height: screenH } = Dimensions.get('window');
 
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const panX = useRef(new Animated.Value(0)).current;
-  const panY = useRef(new Animated.Value(0)).current;
-  const dismissY = useRef(new Animated.Value(0)).current;
-
-  const currentScale = useRef(1);
-  const currentPan = useRef({ x: 0, y: 0 });
-  const pinchStartDist = useRef<number | null>(null);
-  const pinchStartScale = useRef(1);
-  const panStart = useRef({ x: 0, y: 0 });
-  const wasPinching = useRef(false);
-  const [isZoomed, setIsZoomed] = useState(false);
-
-  const resetTransform = () => {
-    currentScale.current = 1;
-    currentPan.current = { x: 0, y: 0 };
-    pinchStartDist.current = null;
-    wasPinching.current = false;
-    setIsZoomed(false);
-    scaleAnim.setValue(1);
-    panX.setValue(0);
-    panY.setValue(0);
-    dismissY.setValue(0);
-  };
+  const scale = useSharedValue(1);
+  const savedScale = useSharedValue(1);
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(0);
+  const savedX = useSharedValue(0);
+  const savedY = useSharedValue(0);
+  const dismissY = useSharedValue(0);
 
   useEffect(() => {
     if (moment) {
-      resetTransform();
+      scale.value = 1;
+      savedScale.value = 1;
+      translateX.value = 0;
+      translateY.value = 0;
+      savedX.value = 0;
+      savedY.value = 0;
+      dismissY.value = 0;
     }
-  }, [moment]);
+  }, [moment, scale, savedScale, translateX, translateY, savedX, savedY, dismissY]);
 
-  const animateBackToOne = () => {
-    currentScale.current = 1;
-    currentPan.current = { x: 0, y: 0 };
-    setIsZoomed(false);
-    Animated.parallel([
-      Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true }),
-      Animated.spring(panX, { toValue: 0, useNativeDriver: true }),
-      Animated.spring(panY, { toValue: 0, useNativeDriver: true }),
-    ]).start();
-  };
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (evt, gesture) =>
-        evt.nativeEvent.touches.length >= 2 ||
-        Math.abs(gesture.dx) > 3 ||
-        Math.abs(gesture.dy) > 3,
-      onPanResponderGrant: (evt) => {
-        const touches = evt.nativeEvent.touches;
-        if (touches.length >= 2) {
-          wasPinching.current = true;
-          pinchStartDist.current = getTouchDistance(touches[0], touches[1]);
-          pinchStartScale.current = currentScale.current;
-        } else {
-          wasPinching.current = false;
-          pinchStartDist.current = null;
-          panStart.current = { ...currentPan.current };
-        }
-      },
-      onPanResponderMove: (evt, gesture) => {
-        const touches = evt.nativeEvent.touches;
-
-        // 2 dedos: zoom libre continuo e independiente (1x a 4x)
-        if (touches.length >= 2) {
-          wasPinching.current = true;
-          const dist = getTouchDistance(touches[0], touches[1]);
-          if (pinchStartDist.current === null || pinchStartDist.current < 10) {
-            pinchStartDist.current = dist;
-            pinchStartScale.current = currentScale.current;
-            return;
-          }
-          const nextScale = Math.max(
-            1,
-            Math.min(4, pinchStartScale.current * (dist / pinchStartDist.current))
-          );
-          currentScale.current = nextScale;
-          scaleAnim.setValue(nextScale);
-          setIsZoomed(nextScale > 1.03);
-
-          // Si volvió cerca de 1x, centrar pan
-          if (nextScale <= 1.03) {
-            currentPan.current = { x: 0, y: 0 };
-            panX.setValue(0);
-            panY.setValue(0);
-          }
-          return;
-        }
-
-        // Si acaba de soltar uno de los 2 dedos del pinch, no disparar cierre
-        if (wasPinching.current) {
-          return;
-        }
-
-        // 1 dedo con zoom activo: moverse libremente por la foto
-        if (currentScale.current > 1.03) {
-          const maxOffsetX = ((currentScale.current - 1) * screenW) / 2;
-          const maxOffsetY = ((currentScale.current - 1) * screenH * 0.78) / 2;
-          const nx = Math.max(-maxOffsetX, Math.min(maxOffsetX, panStart.current.x + gesture.dx));
-          const ny = Math.max(-maxOffsetY, Math.min(maxOffsetY, panStart.current.y + gesture.dy));
-          currentPan.current = { x: nx, y: ny };
-          panX.setValue(nx);
-          panY.setValue(ny);
-          return;
-        }
-
-        // 1 dedo sin zoom: deslizar hacia abajo para cerrar
-        if (gesture.dy > 0) {
-          dismissY.setValue(gesture.dy);
-        }
-      },
-      onPanResponderRelease: (_evt, gesture) => {
-        pinchStartDist.current = null;
-
-        if (wasPinching.current) {
-          wasPinching.current = false;
-          if (currentScale.current <= 1.05) {
-            animateBackToOne();
-          }
-          return;
-        }
-
-        // Si estaba sin zoom y deslizó hacia abajo -> cerrar
-        if (currentScale.current <= 1.03) {
-          if (gesture.dy > 110 || gesture.vy > 0.75) {
-            Animated.timing(dismissY, {
-              toValue: screenH,
-              duration: 180,
-              useNativeDriver: true,
-            }).start(() => {
-              onClose();
-            });
-          } else {
-            Animated.spring(dismissY, {
-              toValue: 0,
-              useNativeDriver: true,
-            }).start();
-          }
-        }
-      },
+  const pinchGesture = Gesture.Pinch()
+    .onUpdate((e) => {
+      const next = Math.max(1, Math.min(4, savedScale.value * e.scale));
+      scale.value = next;
     })
-  ).current;
+    .onEnd(() => {
+      if (scale.value <= 1.04) {
+        scale.value = withSpring(1);
+        savedScale.value = 1;
+        translateX.value = withSpring(0);
+        translateY.value = withSpring(0);
+        savedX.value = 0;
+        savedY.value = 0;
+      } else {
+        savedScale.value = scale.value;
+      }
+    });
+
+  const panGesture = Gesture.Pan()
+    .maxPointers(1)
+    .onUpdate((e) => {
+      if (scale.value > 1.04) {
+        const maxX = ((scale.value - 1) * screenW) / 2;
+        const maxY = ((scale.value - 1) * screenH * 0.78) / 2;
+        translateX.value = Math.max(-maxX, Math.min(maxX, savedX.value + e.translationX));
+        translateY.value = Math.max(-maxY, Math.min(maxY, savedY.value + e.translationY));
+      } else if (e.translationY > 0) {
+        dismissY.value = e.translationY;
+      }
+    })
+    .onEnd((e) => {
+      if (scale.value > 1.04) {
+        savedX.value = translateX.value;
+        savedY.value = translateY.value;
+      } else if (e.translationY > 110 || e.velocityY > 750) {
+        dismissY.value = withTiming(screenH, { duration: 170 }, (finished) => {
+          if (finished) {
+            runOnJS(onClose)();
+          }
+        });
+      } else {
+        dismissY.value = withSpring(0);
+      }
+    });
+
+  const composedGesture = Gesture.Simultaneous(pinchGesture, panGesture);
+
+  const imageAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+      { scale: scale.value },
+    ],
+  }));
+
+  const sheetAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: dismissY.value }],
+  }));
 
   return (
     <Modal
@@ -187,31 +123,26 @@ export function ZoomablePhotoModal({ moment, onClose }: Props) {
       animationType="slide"
       onRequestClose={onClose}
     >
-      <View style={styles.root}>
-        <Animated.View style={[styles.sheet, { transform: [{ translateY: dismissY }] }]}>
-          {/* Imagen a pantalla completa con zoom libre de 2 dedos */}
-          <View style={styles.canvas} {...panResponder.panHandlers}>
-            {moment && (
-              <Animated.Image
-                source={{ uri: moment.image_url }}
-                style={[
-                  styles.photo,
-                  {
-                    width: screenW,
-                    height: screenH,
-                    transform: [
-                      { translateX: panX },
-                      { translateY: panY },
-                      { scale: scaleAnim },
-                    ],
-                  },
-                ]}
-                resizeMode="contain"
-              />
-            )}
-          </View>
+      <GestureHandlerRootView style={styles.root}>
+        <Animated.View style={[styles.sheet, sheetAnimatedStyle]}>
+          {/* Foto a pantalla completa con zoom nativo libre de 2 dedos */}
+          <GestureDetector gesture={composedGesture}>
+            <Animated.View style={styles.canvas}>
+              {moment && (
+                <Animated.Image
+                  source={{ uri: moment.image_url }}
+                  style={[
+                    styles.photo,
+                    { width: screenW, height: screenH },
+                    imageAnimatedStyle,
+                  ]}
+                  resizeMode="contain"
+                />
+              )}
+            </Animated.View>
+          </GestureDetector>
 
-          {/* Barra superior flotante sobre la foto a pantalla completa */}
+          {/* Barra superior flotante */}
           <SafeAreaView style={styles.topOverlay} edges={['top']} pointerEvents="box-none">
             <View style={styles.handle} />
             <View style={styles.topBar}>
@@ -240,16 +171,9 @@ export function ZoomablePhotoModal({ moment, onClose }: Props) {
                 </View>
               </View>
 
-              <View style={styles.topActions}>
-                {isZoomed && (
-                  <Pressable style={styles.resetBtn} onPress={animateBackToOne}>
-                    <Text style={styles.resetBtnText}>1x</Text>
-                  </Pressable>
-                )}
-                <Pressable style={styles.closeBtn} onPress={onClose}>
-                  <Ionicons name="close" size={22} color={theme.colors.onPhoto} />
-                </Pressable>
-              </View>
+              <Pressable style={styles.closeBtn} onPress={onClose}>
+                <Ionicons name="close" size={22} color={theme.colors.onPhoto} />
+              </Pressable>
             </View>
           </SafeAreaView>
 
@@ -262,7 +186,7 @@ export function ZoomablePhotoModal({ moment, onClose }: Props) {
             </SafeAreaView>
           ) : null}
         </Animated.View>
-      </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -344,24 +268,6 @@ const createStyles = (theme: MiraTheme) =>
       color: theme.colors.onPhotoMuted,
       fontSize: 11,
       fontFamily: theme.fonts.regular,
-    },
-    topActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    resetBtn: {
-      height: 36,
-      paddingHorizontal: 12,
-      borderRadius: 18,
-      backgroundColor: theme.colors.overlayMedium,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    resetBtnText: {
-      color: theme.colors.onPhoto,
-      fontSize: 13,
-      fontFamily: theme.fonts.bold,
     },
     closeBtn: {
       width: 38,

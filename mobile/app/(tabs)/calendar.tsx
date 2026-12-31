@@ -419,20 +419,7 @@ export default function CalendarScreen() {
                       ]}
                     >
                       <View style={styles.bubbleTop}>
-                        <View style={styles.bubbleAuthorRow}>
-                          {isMine && (
-                            m.author?.avatar_url ? (
-                              <Image source={{ uri: m.author.avatar_url }} style={styles.miniAvatarSmall} />
-                            ) : (
-                              <View style={styles.miniAvatarSmallFallback}>
-                                <Text style={styles.miniAvatarSmallText}>
-                                  {authorName[0]?.toUpperCase() ?? 'T'}
-                                </Text>
-                              </View>
-                            )
-                          )}
-                          <Text style={styles.bubbleAuthor}>{isMine ? 'Tú' : authorName}</Text>
-                        </View>
+                        <Text style={styles.bubbleAuthor}>{authorName}</Text>
                         {m.space_challenge_id && (
                           <View style={styles.challengeTag}>
                             <Ionicons name="sparkles" size={11} color={theme.colors.highlight} />
@@ -463,6 +450,19 @@ export default function CalendarScreen() {
                         <Text style={styles.bubbleTime}>{timeStr}</Text>
                       </View>
                     </View>
+
+                    {/* Tu avatar a la derecha para tus propios mensajes */}
+                    {isMine && (
+                      m.author?.avatar_url ? (
+                        <Image source={{ uri: m.author.avatar_url }} style={styles.chatAvatar} />
+                      ) : (
+                        <View style={styles.chatAvatarFallback}>
+                          <Text style={styles.chatAvatarInitial}>
+                            {authorName[0]?.toUpperCase() ?? 'M'}
+                          </Text>
+                        </View>
+                      )
+                    )}
                   </View>
                 );
               })}
