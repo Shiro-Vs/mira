@@ -1,12 +1,35 @@
-import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Updates from 'expo-updates';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMira } from '../../src/context/MiraContext';
 import { theme } from '../../src/constants/theme';
 
 export default function ProfileScreen() {
   const { session, profile, spaces, signOut } = useMira();
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+  const handleCheckUpdates = async () => {
+    if (__DEV__) {
+      Alert.alert('Modo desarrollo', 'Las actualizaciones OTA funcionan en el APK compilado con EAS.');
+      return;
+    }
+    setCheckingUpdate(true);
+    try {
+      const res = await Updates.checkForUpdateAsync();
+      if (res.isAvailable) {
+        await Updates.fetchUpdateAsync();
+        await Updates.reloadAsync();
+      } else {
+        Alert.alert('Todo al día', 'Ya tienes la última versión de Mira.');
+      }
+    } catch {
+      Alert.alert('Error', 'No se pudo comprobar si hay actualizaciones.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -33,6 +56,19 @@ export default function ProfileScreen() {
             </View>
           </View>
         </View>
+
+        <TouchableOpacity
+          style={styles.updateBtn}
+          onPress={handleCheckUpdates}
+          disabled={checkingUpdate}
+        >
+          {checkingUpdate ? (
+            <ActivityIndicator size="small" color={theme.colors.accent} />
+          ) : (
+            <Ionicons name="cloud-download-outline" size={20} color={theme.colors.accent} />
+          )}
+          <Text style={styles.updateText}>Buscar actualizaciones</Text>
+        </TouchableOpacity>
 
         <TouchableOpacity style={styles.logoutBtn} onPress={signOut}>
           <Ionicons name="log-out-outline" size={20} color={theme.colors.danger} />
@@ -85,6 +121,18 @@ const styles = StyleSheet.create({
   },
   statNum: { color: theme.colors.text, fontSize: 16, fontWeight: '800' },
   statLabel: { color: theme.colors.textMuted, fontSize: 12, marginTop: 2 },
+  updateBtn: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radius.md,
+    paddingVertical: 15,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  updateText: { color: theme.colors.accent, fontWeight: '700', fontSize: 15 },
   logoutBtn: {
     flexDirection: 'row',
     justifyContent: 'center',

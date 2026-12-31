@@ -9,12 +9,14 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": false,
+      "bundleIdentifier": "com.shirovs.mira",
       "infoPlist": {
         "NSCameraUsageDescription": "Mira necesita acceso a la cámara para compartir momentos al instante.",
         "NSMicrophoneUsageDescription": "Mira necesita acceso al micrófono para grabar notas de voz opcionales."
       }
     },
     "android": {
+      "package": "com.shirovs.mira",
       "adaptiveIcon": {
         "backgroundColor": "#111318",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -57,6 +59,9 @@
         }
       ]
     ],
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "experiments": {
       "typedRoutes": true
     }

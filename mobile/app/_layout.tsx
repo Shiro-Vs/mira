@@ -4,6 +4,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import { MiraProvider, useMira } from '../src/context/MiraContext';
+import { UpdateBanner } from '../src/components/UpdateBanner';
 import { theme } from '../src/constants/theme';
 
 function RootNavigator() {
@@ -52,6 +53,7 @@ function RootNavigator() {
   return (
     <>
       <StatusBar style="light" />
+      <UpdateBanner />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
         <Stack.Screen name="auth" />
         <Stack.Screen name="(tabs)" />
