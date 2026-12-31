@@ -12,7 +12,14 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CameraView, type CameraType, useCameraPermissions } from 'expo-camera';
+import {
+  CameraView,
+  type AvailableLenses,
+  type CameraType,
+  type FlashMode,
+  type LensInfo,
+  useCameraPermissions,
+} from 'expo-camera';
 import { AudioModule, RecordingPresets, useAudioRecorder } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -23,6 +30,15 @@ import { useTheme } from '../../src/context/ThemeContext';
 import type { MiraTheme } from '../../src/constants/theme';
 import { triggerMomentPush, uploadMediaToCloudinary } from '../../src/lib/api';
 import { supabase } from '../../src/lib/supabase';
+
+interface ZoomPreset {
+  id: string;
+  label: string;
+  zoom: number;
+  lensDeviceType?: string;
+}
+
+const FLASH_CYCLE: FlashMode[] = ['off', 'on', 'auto'];
 
 export default function CameraScreen() {
   const router = useRouter();
@@ -41,6 +57,13 @@ export default function CameraScreen() {
 
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<CameraType>('back');
+  const [flash, setFlash] = useState<FlashMode>('off');
+  const [showGrid, setShowGrid] = useState(false);
+  const [availableLenses, setAvailableLenses] = useState<LensInfo[]>([]);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>('1x');
+  const [zoom, setZoom] = useState<number>(0);
+  const [selectedLens, setSelectedLens] = useState<string | undefined>(undefined);
+
   const [capturedUri, setCapturedUri] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [audioUri, setAudioUri] = useState<string | null>(null);
@@ -51,11 +74,78 @@ export default function CameraScreen() {
   const cameraRef = useRef<CameraView>(null);
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
+  // Construye los presets de zoom detectando los lentes reales del teléfono
+  const zoomPresets = useMemo<ZoomPreset[]>(() => {
+    if (facing === 'front') {
+      return [
+        { id: '1x', label: '1x', zoom: 0 },
+        { id: '2x', label: '2x', zoom: 0.16 },
+      ];
+    }
+
+    const ultraWide = availableLenses.find((l) =>
+      /ultra\s*wide/i.test(`${l.deviceType} ${l.localizedName}`)
+    );
+    const wide = availableLenses.find(
+      (l) =>
+        /wide/i.test(`${l.deviceType} ${l.localizedName}`) &&
+        !/ultra/i.test(`${l.deviceType} ${l.localizedName}`)
+    );
+    const telephoto = availableLenses.find((l) =>
+      /telephoto/i.test(`${l.deviceType} ${l.localizedName}`)
+    );
+
+    const list: ZoomPreset[] = [];
+    if (ultraWide) {
+      list.push({ id: '0.5x', label: '0.5x', zoom: 0, lensDeviceType: ultraWide.deviceType });
+    }
+    list.push({ id: '1x', label: '1x', zoom: 0, lensDeviceType: wide?.deviceType });
+    list.push({
+      id: '2x',
+      label: '2x',
+      zoom: telephoto ? 0 : 0.16,
+      lensDeviceType: telephoto?.deviceType ?? wide?.deviceType,
+    });
+    if (!ultraWide) {
+      list.push({ id: '3x', label: '3x', zoom: 0.34, lensDeviceType: wide?.deviceType });
+    }
+    return list;
+  }, [availableLenses, facing]);
+
+  const handleAvailableLensesChanged = (event: AvailableLenses) => {
+    if (Array.isArray(event.lenses)) {
+      setAvailableLenses(event.lenses);
+    }
+  };
+
+  const handleSelectZoom = async (preset: ZoomPreset) => {
+    await Haptics.selectionAsync();
+    setSelectedPresetId(preset.id);
+    setZoom(preset.zoom);
+    setSelectedLens(preset.lensDeviceType);
+  };
+
+  const handleCycleFlash = async () => {
+    await Haptics.selectionAsync();
+    setFlash((prev) => {
+      const idx = FLASH_CYCLE.indexOf(prev);
+      return FLASH_CYCLE[(idx + 1) % FLASH_CYCLE.length];
+    });
+  };
+
+  const handleFlipCamera = async () => {
+    await Haptics.selectionAsync();
+    setFacing((f) => (f === 'back' ? 'front' : 'back'));
+    setSelectedPresetId('1x');
+    setZoom(0);
+    setSelectedLens(undefined);
+  };
+
   const handleCapture = async () => {
     if (!cameraRef.current) return;
     try {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      const photo = await cameraRef.current.takePictureAsync({ quality: 0.8 });
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
       if (photo?.uri) {
         setCapturedUri(photo.uri);
       }
@@ -94,7 +184,6 @@ export default function CameraScreen() {
     setCapturedUri(null);
     setNote('');
     setAudioUri(null);
-    setLinkChallenge(false);
   };
 
   const handleSendMoment = async () => {
@@ -142,6 +231,7 @@ export default function CameraScreen() {
 
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       handleReset();
+      setLinkChallenge(false);
       Alert.alert('¡Enviado!', `Tu Mira se compartió en ${activeSpace.name}.`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'No se pudo enviar el momento';
@@ -182,15 +272,17 @@ export default function CameraScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <View style={styles.previewTopBar}>
-            <TouchableOpacity style={styles.previewCloseBtn} onPress={handleReset} disabled={uploading}>
+            <TouchableOpacity style={styles.toolBtn} onPress={handleReset} disabled={uploading}>
               <Ionicons name="close" size={22} color={theme.colors.text} />
             </TouchableOpacity>
-            <SpaceSelector
-              spaces={spaces}
-              activeSpaceId={activeSpaceId}
-              onSelect={setActiveSpaceId}
-              compact
-            />
+            <View style={styles.flex}>
+              <SpaceSelector
+                spaces={spaces}
+                activeSpaceId={activeSpaceId}
+                onSelect={setActiveSpaceId}
+                compact
+              />
+            </View>
           </View>
 
           <Image source={{ uri: capturedUri }} style={styles.previewImage} resizeMode="cover" />
@@ -216,7 +308,7 @@ export default function CameraScreen() {
               >
                 <Ionicons
                   name={isRecording ? 'stop' : audioUri ? 'checkmark-circle' : 'mic'}
-                  size={18}
+                  size={17}
                   color={
                     isRecording
                       ? theme.colors.onPhoto
@@ -242,7 +334,8 @@ export default function CameraScreen() {
                   onPress={() => setLinkChallenge((v) => !v)}
                 >
                   <Text style={styles.chipBtnText}>
-                    {activeChallenge.challenge.emoji} Reto semanal
+                    {activeChallenge.challenge.emoji}{' '}
+                    {linkChallenge ? 'Reto marcado ✓' : activeChallenge.challenge.title}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -270,43 +363,139 @@ export default function CameraScreen() {
     );
   }
 
+  const flashIcon: 'flash-off-outline' | 'flash' | 'flash-outline' =
+    flash === 'off' ? 'flash-off-outline' : flash === 'on' ? 'flash' : 'flash-outline';
+
   return (
-    <View style={styles.container}>
-      <CameraView ref={cameraRef} style={styles.camera} facing={facing} />
-      <SafeAreaView style={styles.cameraOverlay} pointerEvents="box-none">
-        <View style={styles.topRow}>
-          <View style={styles.flex}>
-            <SpaceSelector
-              spaces={spaces}
-              activeSpaceId={activeSpaceId}
-              onSelect={setActiveSpaceId}
-              compact
-              onCamera
-            />
-          </View>
-          <TouchableOpacity
-            style={styles.iconCircle}
-            onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))}
-          >
-            <Ionicons name="camera-reverse-outline" size={22} color={theme.colors.onPhoto} />
-          </TouchableOpacity>
+    <SafeAreaView style={styles.container} edges={['top']}>
+      {/* Cabecera: selector de grupo + reto semanal opcional */}
+      <View style={styles.topHeader}>
+        <View style={styles.destRow}>
+          <Text style={styles.destLabel}>ENVIAR A</Text>
+          {activeSpace ? (
+            <Text style={styles.destSummary} numberOfLines={1}>
+              {activeSpace.name}
+              {linkChallenge && activeChallenge
+                ? ` · ${activeChallenge.challenge.emoji} Reto`
+                : ''}
+            </Text>
+          ) : null}
         </View>
 
-        <View style={styles.bottomControls}>
-          {activeChallenge && (
-            <View style={styles.challengeBanner}>
-              <Text style={styles.challengeBannerText} numberOfLines={1}>
-                {activeChallenge.challenge.emoji} Reto: {activeChallenge.challenge.title}
-              </Text>
+        <SpaceSelector
+          spaces={spaces}
+          activeSpaceId={activeSpaceId}
+          onSelect={(id) => {
+            setActiveSpaceId(id);
+            setLinkChallenge(false);
+          }}
+        />
+
+        {activeChallenge && (
+          <TouchableOpacity
+            style={[styles.challengeToggle, linkChallenge && styles.challengeToggleActive]}
+            onPress={() => {
+              Haptics.selectionAsync();
+              setLinkChallenge((v) => !v);
+            }}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.challengeToggleText} numberOfLines={1}>
+              {activeChallenge.challenge.emoji} {activeChallenge.challenge.title}
+            </Text>
+            <Ionicons
+              name={linkChallenge ? 'checkmark-circle' : 'add-circle-outline'}
+              size={17}
+              color={linkChallenge ? theme.colors.highlight : theme.colors.textMuted}
+            />
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Visor enmarcado con bordes redondeados */}
+      <View style={styles.frameWrap}>
+        <View style={styles.cameraFrame}>
+          <CameraView
+            ref={cameraRef}
+            style={styles.camera}
+            facing={facing}
+            flash={facing === 'front' && flash === 'on' ? 'screen' : flash}
+            zoom={zoom}
+            selectedLens={selectedLens}
+            onAvailableLensesChanged={handleAvailableLensesChanged}
+          />
+
+          {/* Grilla 3x3 (#) opcional */}
+          {showGrid && (
+            <View style={styles.gridOverlay} pointerEvents="none">
+              <View style={[styles.gridLineV, { left: '33.33%' }]} />
+              <View style={[styles.gridLineV, { left: '66.66%' }]} />
+              <View style={[styles.gridLineH, { top: '33.33%' }]} />
+              <View style={[styles.gridLineH, { top: '66.66%' }]} />
             </View>
           )}
 
-          <TouchableOpacity style={styles.shutterOuter} onPress={handleCapture} activeOpacity={0.85}>
-            <View style={styles.shutterInner} />
-          </TouchableOpacity>
+          {/* Controles discretos dentro del visor: grilla arriba y zoom abajo */}
+          <View style={styles.frameTopControls} pointerEvents="box-none">
+            <TouchableOpacity
+              style={[styles.frameMiniBtn, showGrid && styles.frameMiniBtnActive]}
+              onPress={() => {
+                Haptics.selectionAsync();
+                setShowGrid((g) => !g);
+              }}
+            >
+              <Ionicons
+                name="grid-outline"
+                size={18}
+                color={showGrid ? theme.colors.onAccent : theme.colors.onPhoto}
+              />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.zoomBarWrap} pointerEvents="box-none">
+            <View style={styles.zoomBar}>
+              {zoomPresets.map((preset) => {
+                const active = selectedPresetId === preset.id;
+                return (
+                  <TouchableOpacity
+                    key={preset.id}
+                    style={[styles.zoomPill, active && styles.zoomPillActive]}
+                    onPress={() => handleSelectZoom(preset)}
+                  >
+                    <Text style={[styles.zoomText, active && styles.zoomTextActive]}>
+                      {preset.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
         </View>
-      </SafeAreaView>
-    </View>
+      </View>
+
+      {/* Barra inferior minimalista: Flash · Disparador · Voltear */}
+      <View style={styles.bottomBar}>
+        <TouchableOpacity
+          style={[styles.actionBtn, flash !== 'off' && styles.actionBtnActive]}
+          onPress={handleCycleFlash}
+        >
+          <Ionicons
+            name={flashIcon}
+            size={22}
+            color={flash !== 'off' ? theme.colors.highlight : theme.colors.text}
+          />
+          {flash === 'auto' && <Text style={styles.flashAutoTag}>A</Text>}
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.shutterOuter} onPress={handleCapture} activeOpacity={0.82}>
+          <View style={styles.shutterInner} />
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.actionBtn} onPress={handleFlipCamera}>
+          <Ionicons name="camera-reverse-outline" size={23} color={theme.colors.text} />
+        </TouchableOpacity>
+      </View>
+    </SafeAreaView>
   );
 }
 
@@ -323,7 +512,13 @@ const createStyles = (theme: MiraTheme) =>
       gap: 12,
     },
     permTitle: { color: theme.colors.text, fontSize: 22, fontFamily: theme.fonts.bold },
-    permText: { color: theme.colors.textMuted, textAlign: 'center', fontSize: 15, fontFamily: theme.fonts.regular, lineHeight: 22 },
+    permText: {
+      color: theme.colors.textMuted,
+      textAlign: 'center',
+      fontSize: 15,
+      fontFamily: theme.fonts.regular,
+      lineHeight: 22,
+    },
     primaryBtn: {
       backgroundColor: theme.colors.accent,
       paddingHorizontal: 24,
@@ -332,85 +527,215 @@ const createStyles = (theme: MiraTheme) =>
       marginTop: 8,
     },
     primaryBtnText: { color: theme.colors.onAccent, fontFamily: theme.fonts.bold, fontSize: 15 },
-    camera: { flex: 1 },
-    cameraOverlay: {
+
+    // Cabecera superior
+    topHeader: {
+      paddingTop: 6,
+      paddingBottom: 10,
+      gap: 8,
+    },
+    destRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+    },
+    destLabel: {
+      color: theme.colors.textMuted,
+      fontSize: 11,
+      fontFamily: theme.fonts.bold,
+      letterSpacing: 1.2,
+    },
+    destSummary: {
+      color: theme.colors.text,
+      fontSize: 13,
+      fontFamily: theme.fonts.semibold,
+      maxWidth: '70%',
+    },
+    challengeToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginHorizontal: 16,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: theme.radius.full,
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      gap: 8,
+    },
+    challengeToggleActive: {
+      backgroundColor: theme.colors.highlightSoft,
+      borderColor: theme.colors.highlight,
+    },
+    challengeToggleText: {
+      color: theme.colors.text,
+      fontSize: 13,
+      fontFamily: theme.fonts.semibold,
+      flex: 1,
+    },
+
+    // Visor enmarcado
+    frameWrap: {
+      flex: 1,
+      paddingHorizontal: 16,
+      justifyContent: 'center',
+    },
+    cameraFrame: {
+      flex: 1,
+      borderRadius: 28,
+      overflow: 'hidden',
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    camera: {
+      flex: 1,
+    },
+    gridOverlay: {
       position: 'absolute',
       top: 0,
       left: 0,
       right: 0,
       bottom: 0,
-      justifyContent: 'space-between',
-      paddingVertical: 12,
     },
-    topRow: {
+    gridLineV: {
+      position: 'absolute',
+      top: 0,
+      bottom: 0,
+      width: 1,
+      backgroundColor: theme.colors.overlayBorder,
+    },
+    gridLineH: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      height: 1,
+      backgroundColor: theme.colors.overlayBorder,
+    },
+    frameTopControls: {
+      position: 'absolute',
+      top: 12,
+      right: 12,
       flexDirection: 'row',
-      alignItems: 'center',
-      paddingRight: 14,
       gap: 8,
     },
-    iconCircle: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
+    frameMiniBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
       backgroundColor: theme.colors.overlayMedium,
       justifyContent: 'center',
       alignItems: 'center',
     },
-    previewCloseBtn: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: theme.colors.surfaceAlt,
+    frameMiniBtnActive: {
+      backgroundColor: theme.colors.accent,
+    },
+    zoomBarWrap: {
+      position: 'absolute',
+      bottom: 14,
+      left: 0,
+      right: 0,
+      alignItems: 'center',
+    },
+    zoomBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: theme.colors.overlayMedium,
+      padding: 4,
+      borderRadius: theme.radius.full,
+    },
+    zoomPill: {
+      minWidth: 38,
+      height: 30,
+      paddingHorizontal: 8,
+      borderRadius: theme.radius.full,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    zoomPillActive: {
+      backgroundColor: theme.colors.accent,
+    },
+    zoomText: {
+      color: theme.colors.onPhoto,
+      fontSize: 12,
+      fontFamily: theme.fonts.bold,
+    },
+    zoomTextActive: {
+      color: theme.colors.onAccent,
+    },
+
+    // Barra inferior de captura
+    bottomBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-evenly',
+      paddingVertical: 18,
+      paddingHorizontal: 24,
+    },
+    actionBtn: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: theme.colors.surface,
       borderWidth: 1,
       borderColor: theme.colors.border,
       justifyContent: 'center',
       alignItems: 'center',
     },
-    bottomControls: {
-      alignItems: 'center',
-      gap: 16,
-      paddingBottom: 14,
+    actionBtnActive: {
+      backgroundColor: theme.colors.highlightSoft,
+      borderColor: theme.colors.highlight,
     },
-    challengeBanner: {
-      backgroundColor: theme.colors.overlayStrong,
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-      borderRadius: theme.radius.full,
-      borderWidth: 1,
-      borderColor: theme.colors.overlayBorder,
-      maxWidth: '86%',
-    },
-    challengeBannerText: {
-      color: theme.colors.onPhoto,
-      fontSize: 13,
-      fontFamily: theme.fonts.semibold,
+    flashAutoTag: {
+      position: 'absolute',
+      bottom: 6,
+      right: 8,
+      color: theme.colors.highlight,
+      fontSize: 9,
+      fontFamily: theme.fonts.extrabold,
     },
     shutterOuter: {
-      width: 78,
-      height: 78,
-      borderRadius: 39,
+      width: 76,
+      height: 76,
+      borderRadius: 38,
       borderWidth: 4,
-      borderColor: theme.colors.onPhoto,
+      borderColor: theme.colors.accent,
       justifyContent: 'center',
       alignItems: 'center',
+      padding: 4,
     },
     shutterInner: {
-      width: 62,
-      height: 62,
-      borderRadius: 31,
-      backgroundColor: theme.colors.onPhoto,
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      backgroundColor: theme.colors.accent,
     },
+
+    // Vista previa después de tomar la foto
     previewTopBar: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: 12,
+      paddingHorizontal: 14,
       paddingVertical: 8,
       gap: 8,
     },
+    toolBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
     previewImage: {
       flex: 1,
-      marginHorizontal: 14,
-      borderRadius: theme.radius.lg,
+      marginHorizontal: 16,
+      borderRadius: 28,
       backgroundColor: theme.colors.surface,
     },
     composerPanel: {
@@ -418,15 +743,13 @@ const createStyles = (theme: MiraTheme) =>
       gap: 10,
     },
     noteInput: {
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.surfaceAlt,
       color: theme.colors.text,
       borderRadius: theme.radius.md,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 13,
       fontSize: 15,
       fontFamily: theme.fonts.regular,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
     },
     composerActions: {
       flexDirection: 'row',
@@ -441,20 +764,15 @@ const createStyles = (theme: MiraTheme) =>
       paddingHorizontal: 12,
       paddingVertical: 8,
       borderRadius: theme.radius.full,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
     },
     chipBtnRecording: {
       backgroundColor: theme.colors.danger,
-      borderColor: theme.colors.danger,
     },
     chipBtnActive: {
       backgroundColor: theme.colors.successSurface,
-      borderColor: theme.colors.secondary,
     },
     chipBtnChallenge: {
       backgroundColor: theme.colors.highlightSoft,
-      borderColor: theme.colors.highlight,
     },
     chipBtnText: {
       color: theme.colors.text,
