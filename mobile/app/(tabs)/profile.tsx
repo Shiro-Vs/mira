@@ -58,12 +58,14 @@ export default function ProfileScreen() {
         allowsEditing: true,
         aspect: [1, 1],
         quality: 0.75,
+        base64: true,
       });
 
-      if (result.canceled || !result.assets[0]?.uri) return;
+      const asset = result.assets?.[0];
+      if (result.canceled || !asset?.uri) return;
 
       setUploadingPhoto(true);
-      const uploaded = await uploadMediaToCloudinary(result.assets[0].uri, 'image');
+      const uploaded = await uploadMediaToCloudinary(asset.uri, 'image', asset.base64);
       await updateProfile({ avatar_url: uploaded.url });
       showToast({
         type: 'success',

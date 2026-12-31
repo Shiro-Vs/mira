@@ -49,7 +49,8 @@ async function uriToDataUri(localUri: string, fallbackMime: string): Promise<str
 
 export async function uploadMediaToCloudinary(
   localUri: string,
-  resourceType: 'image' | 'video' = 'image'
+  resourceType: 'image' | 'video' = 'image',
+  base64Data?: string | null
 ): Promise<{ url: string; publicId: string }> {
   const headers = await getAuthHeaders();
 
@@ -74,7 +75,13 @@ export async function uploadMediaToCloudinary(
 
   const signed = (await signRes.json()) as SignedUploadResponse;
   const fallbackMime = resourceType === 'video' ? 'audio/m4a' : 'image/jpeg';
-  const dataUri = await uriToDataUri(localUri, fallbackMime);
+
+  let dataUri: string;
+  if (base64Data) {
+    dataUri = `data:${fallbackMime};base64,${base64Data}`;
+  } else {
+    dataUri = await uriToDataUri(localUri, fallbackMime);
+  }
 
   const uploadRes = await fetch(signed.uploadUrl, {
     method: 'POST',

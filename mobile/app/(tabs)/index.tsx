@@ -82,6 +82,7 @@ export default function CameraScreen() {
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const [capturedUri, setCapturedUri] = useState<string | null>(null);
+  const [capturedBase64, setCapturedBase64] = useState<string | null>(null);
   const [capturing, setCapturing] = useState(false);
   const [note, setNote] = useState('');
   const [audioUri, setAudioUri] = useState<string | null>(null);
@@ -189,9 +190,10 @@ export default function CameraScreen() {
     setCapturing(true);
     try {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.75, base64: true });
       if (photo?.uri) {
         setCapturedUri(photo.uri);
+        setCapturedBase64(photo.base64 ?? null);
       }
     } catch {
       showToast({ type: 'error', title: 'No se pudo tomar la foto' });
@@ -240,6 +242,7 @@ export default function CameraScreen() {
       setIsRecording(false);
     }
     setCapturedUri(null);
+    setCapturedBase64(null);
     setNote('');
     setAudioUri(null);
   };
@@ -264,7 +267,7 @@ export default function CameraScreen() {
 
     setUploading(true);
     try {
-      const imageUpload = await uploadMediaToCloudinary(capturedUri, 'image');
+      const imageUpload = await uploadMediaToCloudinary(capturedUri, 'image', capturedBase64);
       let audioUpload: { url: string; publicId: string } | null = null;
 
       if (audioUri) {
