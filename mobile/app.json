@@ -18,10 +18,8 @@
     "android": {
       "package": "com.shirovs.mira",
       "adaptiveIcon": {
-        "backgroundColor": "#111318",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#FAF6F1",
+        "foregroundImage": "./assets/images/android-icon-foreground.png"
       },
       "permissions": [
         "android.permission.CAMERA",
@@ -63,7 +61,11 @@
         {
           "image": "./assets/images/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#111318"
+          "backgroundColor": "#FAF6F1",
+          "dark": {
+            "image": "./assets/images/splash-icon.png",
+            "backgroundColor": "#141110"
+          }
         }
       ]
     ],

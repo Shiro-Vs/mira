@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
@@ -81,7 +82,14 @@ export default function AuthScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={styles.header}>
-          <Text style={styles.brand}>mira</Text>
+          <View style={styles.brandRow}>
+            <Image
+              source={require('../assets/images/mira-logo-transparent.png')}
+              style={styles.logo}
+              resizeMode="contain"
+            />
+            <Text style={styles.brand}>mira</Text>
+          </View>
           <Text style={styles.subtitle}>
             Momentos cotidianos con tus personas favoritas (2 a 4 por espacio).
           </Text>
@@ -169,7 +177,16 @@ const createStyles = (theme: MiraTheme) =>
       gap: 24,
     },
     header: {
-      gap: 8,
+      gap: 10,
+    },
+    brandRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    logo: {
+      width: 52,
+      height: 52,
     },
     brand: {
       color: theme.colors.text,
