@@ -418,13 +418,15 @@ export default function CameraScreen() {
   }
 
   if (capturedUri) {
+    const activeColorHex = getSpaceColorHex(activeSpace?.color);
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={['top']}>
         {spacePickerModal}
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
+          {/* Barra superior limpia: Cerrar · Grupo · Reto */}
           <View style={styles.compactHeader}>
             <TouchableOpacity style={styles.toolBtn} onPress={handleReset} disabled={uploading}>
               <Ionicons name="close" size={22} color={theme.colors.text} />
@@ -433,113 +435,147 @@ export default function CameraScreen() {
             <TouchableOpacity
               style={styles.spacePill}
               onPress={() => setPickerOpen(true)}
+              disabled={uploading}
               activeOpacity={0.8}
             >
+              <View style={[styles.headerSpaceBadge, { backgroundColor: activeColorHex }]}>
+                <Ionicons
+                  name={getSpaceIconName(activeSpace?.icon)}
+                  size={13}
+                  color={theme.colors.onPhoto}
+                />
+              </View>
               <Text style={styles.spacePillText} numberOfLines={1}>
                 {activeSpace?.name ?? 'Elegir grupo'}
               </Text>
-              <Ionicons name="chevron-down" size={16} color={theme.colors.textMuted} />
+              <Ionicons name="chevron-down" size={15} color={theme.colors.textMuted} />
             </TouchableOpacity>
 
-            <View style={{ width: 40 }} />
-          </View>
-
-          <Image source={{ uri: capturedUri }} style={styles.previewImage} resizeMode="cover" />
-
-          <View style={styles.composerPanel}>
-            <TextInput
-              style={styles.noteInput}
-              placeholder="Agrega una nota opcional..."
-              placeholderTextColor={theme.colors.textMuted}
-              value={note}
-              onChangeText={setNote}
-              maxLength={180}
-              editable={!uploading}
-            />
-
-            <View style={styles.composerActions}>
+            {activeChallenge ? (
               <TouchableOpacity
-                style={[
-                  styles.chipBtn,
-                  isRecording && styles.chipBtnRecording,
-                  audioUri && !isRecording && styles.chipBtnActive,
-                ]}
-                onPress={handleToggleVoiceRecord}
+                style={[styles.challengePill, linkChallenge && styles.challengePillActive]}
+                onPress={handleToggleChallenge}
                 disabled={uploading}
+                activeOpacity={0.8}
               >
                 <Ionicons
-                  name={isRecording ? 'stop' : audioUri ? 'checkmark-circle' : 'mic'}
-                  size={17}
-                  color={
-                    isRecording
-                      ? theme.colors.onPhoto
-                      : audioUri
-                        ? theme.colors.secondary
-                        : theme.colors.text
-                  }
+                  name={getChallengeIconName(activeChallenge.challenge.emoji)}
+                  size={15}
+                  color={linkChallenge ? theme.colors.highlight : theme.colors.textMuted}
                 />
                 <Text
-                  style={[
-                    styles.chipBtnText,
-                    isRecording && styles.chipBtnTextOnDark,
-                    audioUri && !isRecording && styles.chipBtnTextSuccess,
-                  ]}
+                  style={[styles.challengePillText, linkChallenge && styles.challengePillTextActive]}
                 >
-                  {isRecording
-                    ? `Detener · ${formatTimer(recordSeconds)}`
-                    : audioUri
-                      ? 'Voz lista'
-                      : 'Nota de voz'}
+                  {linkChallenge ? 'Reto ✓' : 'Reto'}
                 </Text>
               </TouchableOpacity>
+            ) : (
+              <View style={{ width: 40 }} />
+            )}
+          </View>
 
-              {audioUri && !isRecording && !uploading && (
-                <TouchableOpacity
-                  style={styles.chipBtn}
-                  onPress={() => setAudioUri(null)}
-                  accessibilityLabel="Borrar nota de voz"
-                >
-                  <Ionicons name="trash-outline" size={16} color={theme.colors.textMuted} />
-                </TouchableOpacity>
-              )}
+          {/* Foto protagonista con esquinas suaves */}
+          <View style={styles.previewFrameWrap}>
+            <Image source={{ uri: capturedUri }} style={styles.previewImage} resizeMode="cover" />
+            {linkChallenge && activeChallenge && (
+              <View style={styles.activeChallengeChip} pointerEvents="none">
+                <Ionicons
+                  name={getChallengeIconName(activeChallenge.challenge.emoji)}
+                  size={13}
+                  color={theme.colors.onPhoto}
+                />
+                <Text style={styles.activeChallengeChipText} numberOfLines={1}>
+                  {activeChallenge.challenge.title}
+                </Text>
+              </View>
+            )}
+          </View>
 
-              {activeChallenge && (
+          {/* Compositor inferior minimalista: nota + micrófono integrados + botón enviar */}
+          <View style={styles.composerPanel}>
+            {(isRecording || audioUri) && (
+              <View style={styles.voiceStatusBar}>
+                <View style={styles.voiceStatusLeft}>
+                  <Ionicons
+                    name={isRecording ? 'radio-button-on' : 'mic'}
+                    size={16}
+                    color={isRecording ? theme.colors.danger : theme.colors.secondary}
+                  />
+                  <Text style={styles.voiceStatusText}>
+                    {isRecording
+                      ? `Grabando nota de voz · ${formatTimer(recordSeconds)}`
+                      : 'Nota de voz lista'}
+                  </Text>
+                </View>
+
+                {isRecording ? (
+                  <TouchableOpacity
+                    style={styles.voiceStopBtn}
+                    onPress={handleToggleVoiceRecord}
+                  >
+                    <Text style={styles.voiceStopBtnText}>Detener</Text>
+                  </TouchableOpacity>
+                ) : (
+                  !uploading && (
+                    <TouchableOpacity onPress={() => setAudioUri(null)}>
+                      <Ionicons name="trash-outline" size={18} color={theme.colors.textMuted} />
+                    </TouchableOpacity>
+                  )
+                )}
+              </View>
+            )}
+
+            <View style={styles.composerRow}>
+              <View style={styles.noteInputWrap}>
+                <TextInput
+                  style={styles.noteInputField}
+                  placeholder="Añade una nota..."
+                  placeholderTextColor={theme.colors.textMuted}
+                  value={note}
+                  onChangeText={setNote}
+                  maxLength={180}
+                  editable={!uploading}
+                />
                 <TouchableOpacity
-                  style={[styles.chipBtn, linkChallenge && styles.chipBtnChallenge]}
-                  onPress={handleToggleChallenge}
+                  style={[
+                    styles.micInlineBtn,
+                    isRecording && styles.micInlineRecording,
+                    audioUri && !isRecording && styles.micInlineReady,
+                  ]}
+                  onPress={handleToggleVoiceRecord}
                   disabled={uploading}
                 >
                   <Ionicons
-                    name={getChallengeIconName(activeChallenge.challenge.emoji)}
-                    size={15}
-                    color={linkChallenge ? theme.colors.highlight : theme.colors.text}
+                    name={isRecording ? 'stop' : 'mic-outline'}
+                    size={19}
+                    color={
+                      isRecording
+                        ? theme.colors.onPhoto
+                        : audioUri
+                          ? theme.colors.secondary
+                          : theme.colors.textMuted
+                    }
                   />
-                  <Text style={styles.chipBtnText}>
-                    {linkChallenge ? 'Reto marcado ✓' : activeChallenge.challenge.title}
-                  </Text>
                 </TouchableOpacity>
-              )}
-            </View>
+              </View>
 
-            <TouchableOpacity
-              style={[styles.sendBtn, (uploading || isRecording) && { opacity: 0.65 }]}
-              onPress={handleSendMoment}
-              disabled={uploading || isRecording}
-            >
-              {uploading ? (
-                <>
-                  <ActivityIndicator color={theme.colors.onAccent} />
-                  <Text style={styles.sendBtnText}>Subiendo...</Text>
-                </>
-              ) : (
-                <>
-                  <Ionicons name="paper-plane" size={18} color={theme.colors.onAccent} />
-                  <Text style={styles.sendBtnText}>
-                    Enviar a {activeSpace?.name ?? 'tu espacio'}
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.sendCircleBtn,
+                  { backgroundColor: activeColorHex },
+                  (uploading || isRecording) && { opacity: 0.6 },
+                ]}
+                onPress={handleSendMoment}
+                disabled={uploading || isRecording}
+                activeOpacity={0.85}
+              >
+                {uploading ? (
+                  <ActivityIndicator color={theme.colors.onPhoto} />
+                ) : (
+                  <Ionicons name="paper-plane" size={20} color={theme.colors.onPhoto} />
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -1049,71 +1085,92 @@ const createStyles = (theme: MiraTheme) =>
       justifyContent: 'center',
       alignItems: 'center',
     },
-    previewImage: {
+    previewFrameWrap: {
       flex: 1,
       marginHorizontal: 16,
       borderRadius: 28,
+      overflow: 'hidden',
       backgroundColor: theme.colors.surface,
     },
+    previewImage: {
+      width: '100%',
+      height: '100%',
+    },
     composerPanel: {
-      padding: 16,
+      paddingHorizontal: 16,
+      paddingTop: 12,
+      paddingBottom: 14,
       gap: 10,
     },
-    noteInput: {
-      backgroundColor: theme.colors.surfaceAlt,
-      color: theme.colors.text,
-      borderRadius: theme.radius.md,
-      paddingHorizontal: 16,
-      paddingVertical: 13,
-      fontSize: 15,
-      fontFamily: theme.fonts.regular,
-    },
-    composerActions: {
-      flexDirection: 'row',
-      gap: 8,
-      flexWrap: 'wrap',
-    },
-    chipBtn: {
+    voiceStatusBar: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      backgroundColor: theme.colors.surfaceAlt,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: theme.radius.full,
+      justifyContent: 'space-between',
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.radius.md,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
     },
-    chipBtnRecording: {
-      backgroundColor: theme.colors.danger,
+    voiceStatusLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
     },
-    chipBtnActive: {
-      backgroundColor: theme.colors.successSurface,
-    },
-    chipBtnChallenge: {
-      backgroundColor: theme.colors.highlightSoft,
-    },
-    chipBtnText: {
+    voiceStatusText: {
       color: theme.colors.text,
       fontSize: 13,
       fontFamily: theme.fonts.semibold,
     },
-    chipBtnTextOnDark: {
+    voiceStopBtn: {
+      backgroundColor: theme.colors.danger,
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      borderRadius: theme.radius.full,
+    },
+    voiceStopBtnText: {
       color: theme.colors.onPhoto,
+      fontSize: 12,
+      fontFamily: theme.fonts.bold,
     },
-    chipBtnTextSuccess: {
-      color: theme.colors.secondary,
-    },
-    sendBtn: {
+    composerRow: {
       flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    noteInputWrap: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.colors.surfaceAlt,
+      borderRadius: theme.radius.full,
+      paddingLeft: 16,
+      paddingRight: 6,
+      height: 52,
+    },
+    noteInputField: {
+      flex: 1,
+      color: theme.colors.text,
+      fontSize: 15,
+      fontFamily: theme.fonts.regular,
+    },
+    micInlineBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
       justifyContent: 'center',
       alignItems: 'center',
-      gap: 8,
-      backgroundColor: theme.colors.accent,
-      height: 52,
-      borderRadius: theme.radius.md,
     },
-    sendBtnText: {
-      color: theme.colors.onAccent,
-      fontFamily: theme.fonts.bold,
-      fontSize: 16,
+    micInlineRecording: {
+      backgroundColor: theme.colors.danger,
+    },
+    micInlineReady: {
+      backgroundColor: theme.colors.secondarySoft,
+    },
+    sendCircleBtn: {
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      justifyContent: 'center',
+      alignItems: 'center',
     },
   });

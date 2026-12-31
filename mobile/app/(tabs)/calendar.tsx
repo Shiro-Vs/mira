@@ -1,9 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Dimensions,
   Image,
-  Modal,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -17,6 +14,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { SpaceSelector } from '../../src/components/SpaceSelector';
 import { Skeleton } from '../../src/components/Skeleton';
+import { ZoomablePhotoModal } from '../../src/components/ZoomablePhotoModal';
 import { useMira } from '../../src/context/MiraContext';
 import { useTheme } from '../../src/context/ThemeContext';
 import { getSpaceColorHex, type MiraTheme } from '../../src/constants/theme';
@@ -67,7 +65,7 @@ function VoicePlayerButton({
   return (
     <TouchableOpacity style={styles.audioBtn} onPress={toggle} activeOpacity={0.8}>
       <Ionicons name={playing ? 'pause' : 'play'} size={15} color={iconColor} />
-      <Text style={styles.audioBtnText}>{playing ? 'Pausar nota de voz' : 'Escuchar nota de voz'}</Text>
+      <Text style={styles.audioBtnText}>{playing ? 'Pausar voz' : 'Escuchar voz'}</Text>
     </TouchableOpacity>
   );
 }
@@ -76,8 +74,10 @@ export default function CalendarScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
-  const { spaces, activeSpace, activeSpaceId, momentsVersion, setActiveSpaceId } = useMira();
+  const { session, spaces, activeSpace, activeSpaceId, momentsVersion, setActiveSpaceId } =
+    useMira();
   const activeSpaceColor = getSpaceColorHex(activeSpace?.color);
+  const currentUserId = session?.user.id;
   const todayKey = useMemo(() => getTodayKey(), []);
 
   const [cursor, setCursor] = useState(() => {
@@ -91,27 +91,6 @@ export default function CalendarScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
   const [fullscreenMoment, setFullscreenMoment] = useState<Moment | null>(null);
-  const [zoomLevel, setZoomLevel] = useState<1 | 2 | 3>(1);
-  const lastTapRef = useRef(0);
-  const screenWidth = Dimensions.get('window').width;
-  const screenHeight = Dimensions.get('window').height;
-
-  const closeLightbox = () => {
-    setFullscreenMoment(null);
-    setZoomLevel(1);
-  };
-
-  const handleToggleZoom = () => {
-    setZoomLevel((z) => (z === 1 ? 2 : z === 2 ? 3 : 1));
-  };
-
-  const handlePhotoTap = () => {
-    const now = Date.now();
-    if (now - lastTapRef.current < 280) {
-      handleToggleZoom();
-    }
-    lastTapRef.current = now;
-  };
 
   const monthCacheRef = useRef<Record<string, Moment[]>>({});
 
@@ -147,7 +126,7 @@ export default function CalendarScreen() {
           .eq('space_id', activeSpaceId)
           .gte('created_at', start)
           .lt('created_at', end)
-          .order('created_at', { ascending: false });
+          .order('created_at', { ascending: true });
 
         if (error) throw error;
 
@@ -172,7 +151,6 @@ export default function CalendarScreen() {
     fetchMonthMoments();
   }, [fetchMonthMoments]);
 
-  // Refresca el mes automáticamente cuando envías un Mira nuevo desde Cámara
   useEffect(() => {
     if (momentsVersion > 0) {
       monthCacheRef.current = {};
@@ -241,99 +219,11 @@ export default function CalendarScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      {/* Visor a pantalla completa con zoom real (doble toque o botón 1x/2x/3x) */}
-      <Modal
-        visible={Boolean(fullscreenMoment)}
-        transparent={false}
-        animationType="fade"
-        onRequestClose={closeLightbox}
-      >
-        <View style={styles.lightboxBackdrop}>
-          <SafeAreaView style={styles.lightboxSafe}>
-            <View style={styles.lightboxTop}>
-              <View style={styles.authorRow}>
-                {fullscreenMoment?.author?.avatar_url ? (
-                  <Image
-                    source={{ uri: fullscreenMoment.author.avatar_url }}
-                    style={styles.miniAvatarImg}
-                  />
-                ) : (
-                  <View style={styles.miniAvatar}>
-                    <Text style={styles.miniAvatarText}>
-                      {(fullscreenMoment?.author?.display_name?.[0] ?? 'M').toUpperCase()}
-                    </Text>
-                  </View>
-                )}
-                <View>
-                  <Text style={styles.lightboxAuthor}>
-                    {fullscreenMoment?.author?.display_name ?? 'Miembro'}
-                  </Text>
-                  {fullscreenMoment && (
-                    <Text style={styles.lightboxDate}>
-                      {new Date(fullscreenMoment.created_at).toLocaleString([], {
-                        day: 'numeric',
-                        month: 'short',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </Text>
-                  )}
-                </View>
-              </View>
-
-              <View style={styles.lightboxActions}>
-                <TouchableOpacity style={styles.lightboxZoomBtn} onPress={handleToggleZoom}>
-                  <Ionicons name="search-outline" size={14} color={theme.colors.onPhoto} />
-                  <Text style={styles.lightboxZoomText}>{zoomLevel}x</Text>
-                </TouchableOpacity>
-                <Pressable style={styles.lightboxClose} onPress={closeLightbox}>
-                  <Ionicons name="close" size={22} color={theme.colors.onPhoto} />
-                </Pressable>
-              </View>
-            </View>
-
-            {fullscreenMoment && (
-              <ScrollView
-                style={styles.lightboxScroll}
-                contentContainerStyle={styles.lightboxScrollContent}
-                maximumZoomScale={3}
-                minimumZoomScale={1}
-                bouncesZoom
-                horizontal={zoomLevel > 1}
-                showsHorizontalScrollIndicator={false}
-                showsVerticalScrollIndicator={false}
-                centerContent
-              >
-                <ScrollView
-                  nestedScrollEnabled
-                  contentContainerStyle={styles.lightboxScrollContent}
-                  showsVerticalScrollIndicator={false}
-                >
-                  <Pressable onPress={handlePhotoTap}>
-                    <Image
-                      source={{ uri: fullscreenMoment.image_url }}
-                      style={{
-                        width: (screenWidth - 24) * zoomLevel,
-                        height: screenHeight * 0.68 * zoomLevel,
-                        borderRadius: zoomLevel === 1 ? 20 : 0,
-                      }}
-                      resizeMode="contain"
-                    />
-                  </Pressable>
-                </ScrollView>
-              </ScrollView>
-            )}
-
-            <View style={styles.lightboxFooter}>
-              {fullscreenMoment?.note ? (
-                <Text style={styles.lightboxNote}>{fullscreenMoment.note}</Text>
-              ) : (
-                <Text style={styles.lightboxHint}>Doble toque en la foto para acercar</Text>
-              )}
-            </View>
-          </SafeAreaView>
-        </View>
-      </Modal>
+      {/* Visor a pantalla completa sólido con zoom libre (2 dedos) y deslizar abajo para cerrar */}
+      <ZoomablePhotoModal
+        moment={fullscreenMoment}
+        onClose={() => setFullscreenMoment(null)}
+      />
 
       <View style={styles.header}>
         <View>
@@ -429,7 +319,7 @@ export default function CalendarScreen() {
                 return <View key={cell.key} style={styles.dayCell} />;
               }
               const list = momentsByDay[cell.key] ?? [];
-              const cover = list[0];
+              const cover = list[list.length - 1];
               const isSelected = !isSearching && selectedDayKey === cell.key;
               const isToday = cell.key === todayKey;
 
@@ -475,7 +365,7 @@ export default function CalendarScreen() {
           </View>
         )}
 
-        {/* Detalle del día o resultados de búsqueda */}
+        {/* Recuerdos del día en formato conversación (tuyos a la derecha, otros a la izquierda) */}
         <View style={styles.detailSection}>
           <Text style={styles.detailTitle}>
             {isSearching
@@ -495,88 +385,101 @@ export default function CalendarScreen() {
               </Text>
             </View>
           ) : (
-            visibleMoments.map((m) => {
-              const authorName = m.author?.display_name ?? 'Miembro';
-              return (
-                <View key={m.id} style={styles.momentCard}>
-                  <View style={styles.momentHeader}>
-                    <View style={styles.authorRow}>
-                      {m.author?.avatar_url ? (
-                        <Image source={{ uri: m.author.avatar_url }} style={styles.miniAvatarImg} />
+            <View style={styles.chatList}>
+              {visibleMoments.map((m) => {
+                const isMine = m.author_id === currentUserId;
+                const authorName = m.author?.display_name ?? 'Miembro';
+                const timeStr = new Date(m.created_at).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                });
+
+                return (
+                  <View
+                    key={m.id}
+                    style={[styles.chatRow, isMine ? styles.chatRowMine : styles.chatRowOther]}
+                  >
+                    {/* Avatar a la izquierda solo para mensajes de otros */}
+                    {!isMine && (
+                      m.author?.avatar_url ? (
+                        <Image source={{ uri: m.author.avatar_url }} style={styles.chatAvatar} />
                       ) : (
-                        <View style={styles.miniAvatar}>
-                          <Text style={styles.miniAvatarText}>
+                        <View style={styles.chatAvatarFallback}>
+                          <Text style={styles.chatAvatarInitial}>
                             {authorName[0]?.toUpperCase() ?? 'M'}
                           </Text>
                         </View>
-                      )}
-                      <View>
-                        <Text style={styles.authorName}>{authorName}</Text>
-                        <Text style={styles.momentTime}>
-                          {new Date(m.created_at).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </Text>
-                      </View>
-                    </View>
-
-                    {m.space_challenge_id && (
-                      <View style={styles.challengeTag}>
-                        <Ionicons name="sparkles" size={12} color={theme.colors.highlight} />
-                        <Text style={styles.challengeTagText}>Reto</Text>
-                      </View>
+                      )
                     )}
-                  </View>
 
-                  <TouchableOpacity
-                    activeOpacity={0.92}
-                    onPress={() => setFullscreenMoment(m)}
-                  >
-                    <Image source={{ uri: m.image_url }} style={styles.momentPhoto} />
-                  </TouchableOpacity>
-
-                  {m.note ? <Text style={styles.momentNote}>{m.note}</Text> : null}
-
-                  {m.audio_url ? (
-                    <VoicePlayerButton
-                      uri={m.audio_url}
-                      styles={styles}
-                      iconColor={theme.colors.accent}
-                    />
-                  ) : null}
-
-                  {m.ai_status === 'done' && (m.ai_description || m.ai_transcript) ? (
-                    <View style={styles.aiBox}>
-                      <View style={styles.aiLabelRow}>
-                        <Ionicons name="sparkles" size={13} color={theme.colors.secondary} />
-                        <Text style={styles.aiLabel}>Gemini</Text>
+                    <View
+                      style={[
+                        styles.bubble,
+                        isMine ? styles.bubbleMine : styles.bubbleOther,
+                      ]}
+                    >
+                      <View style={styles.bubbleTop}>
+                        {!isMine && <Text style={styles.bubbleAuthor}>{authorName}</Text>}
+                        {m.space_challenge_id && (
+                          <View style={styles.challengeTag}>
+                            <Ionicons name="sparkles" size={11} color={theme.colors.highlight} />
+                            <Text style={styles.challengeTagText}>Reto</Text>
+                          </View>
+                        )}
                       </View>
-                      {m.ai_description ? (
-                        <Text style={styles.aiText}>{m.ai_description}</Text>
+
+                      <TouchableOpacity
+                        activeOpacity={0.92}
+                        onPress={() => setFullscreenMoment(m)}
+                      >
+                        <Image source={{ uri: m.image_url }} style={styles.bubblePhoto} />
+                      </TouchableOpacity>
+
+                      {m.note ? <Text style={styles.bubbleNote}>{m.note}</Text> : null}
+
+                      {m.audio_url ? (
+                        <VoicePlayerButton
+                          uri={m.audio_url}
+                          styles={styles}
+                          iconColor={theme.colors.accent}
+                        />
                       ) : null}
-                      {m.ai_transcript ? (
-                        <Text style={styles.aiTranscript}>“{m.ai_transcript}”</Text>
-                      ) : null}
-                      {m.ai_tags && m.ai_tags.length > 0 ? (
-                        <View style={styles.tagRow}>
-                          {m.ai_tags.map((tag) => (
-                            <View key={tag} style={styles.tag}>
-                              <Text style={styles.tagText}>#{tag}</Text>
+
+                      {m.ai_status === 'done' && (m.ai_description || m.ai_transcript) ? (
+                        <View style={styles.aiBox}>
+                          <View style={styles.aiLabelRow}>
+                            <Ionicons name="sparkles" size={12} color={theme.colors.secondary} />
+                            <Text style={styles.aiLabel}>Gemini</Text>
+                          </View>
+                          {m.ai_description ? (
+                            <Text style={styles.aiText}>{m.ai_description}</Text>
+                          ) : null}
+                          {m.ai_transcript ? (
+                            <Text style={styles.aiTranscript}>“{m.ai_transcript}”</Text>
+                          ) : null}
+                          {m.ai_tags && m.ai_tags.length > 0 ? (
+                            <View style={styles.tagRow}>
+                              {m.ai_tags.map((tag) => (
+                                <View key={tag} style={styles.tag}>
+                                  <Text style={styles.tagText}>#{tag}</Text>
+                                </View>
+                              ))}
                             </View>
-                          ))}
+                          ) : null}
+                        </View>
+                      ) : m.ai_status === 'pending' || m.ai_status === 'processing' ? (
+                        <View style={styles.aiLabelRow}>
+                          <Ionicons name="sparkles-outline" size={12} color={theme.colors.textMuted} />
+                          <Text style={styles.aiPending}>Analizando en el próximo lote...</Text>
                         </View>
                       ) : null}
+
+                      <Text style={styles.bubbleTime}>{timeStr}</Text>
                     </View>
-                  ) : m.ai_status === 'pending' || m.ai_status === 'processing' ? (
-                    <View style={styles.aiLabelRow}>
-                      <Ionicons name="sparkles-outline" size={13} color={theme.colors.textMuted} />
-                      <Text style={styles.aiPending}>Analizando recuerdo en el próximo lote...</Text>
-                    </View>
-                  ) : null}
-                </View>
-              );
-            })
+                  </View>
+                );
+              })}
+            </View>
           )}
         </View>
       </ScrollView>
@@ -664,9 +567,6 @@ const createStyles = (theme: MiraTheme) =>
     dayCellToday: {
       backgroundColor: theme.colors.accentSoft,
     },
-    dayCellSelected: {
-      borderColor: theme.colors.accent,
-    },
     dayThumb: {
       width: '100%',
       height: '100%',
@@ -707,8 +607,8 @@ const createStyles = (theme: MiraTheme) =>
     },
     countBadgeText: { color: theme.colors.onAccent, fontSize: 10, fontFamily: theme.fonts.extrabold },
 
-    // Detalle del día
-    detailSection: { marginTop: 22, gap: 12 },
+    // Conversación del día (estilo WhatsApp)
+    detailSection: { marginTop: 22, gap: 14 },
     detailTitle: { color: theme.colors.text, fontSize: 19, fontFamily: theme.fonts.bold },
     emptyCard: {
       backgroundColor: theme.colors.surfaceAlt,
@@ -723,49 +623,72 @@ const createStyles = (theme: MiraTheme) =>
       fontFamily: theme.fonts.regular,
       textAlign: 'center',
     },
-    momentCard: {
-      backgroundColor: theme.colors.surface,
-      borderRadius: theme.radius.lg,
-      padding: 14,
-      gap: 12,
+    chatList: {
+      gap: 14,
     },
-    momentHeader: {
+    chatRow: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
+      alignItems: 'flex-end',
+      gap: 8,
     },
-    authorRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
+    chatRowMine: {
+      justifyContent: 'flex-end',
     },
-    miniAvatarImg: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
+    chatRowOther: {
+      justifyContent: 'flex-start',
     },
-    miniAvatar: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      backgroundColor: theme.colors.accentSoft,
+    chatAvatar: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      marginBottom: 4,
+    },
+    chatAvatarFallback: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: theme.colors.surfaceAlt,
       justifyContent: 'center',
       alignItems: 'center',
+      marginBottom: 4,
     },
-    miniAvatarText: {
+    chatAvatarInitial: {
       color: theme.colors.accent,
-      fontSize: 14,
+      fontSize: 13,
       fontFamily: theme.fonts.extrabold,
     },
-    authorName: { color: theme.colors.text, fontFamily: theme.fonts.bold, fontSize: 15 },
-    momentTime: { color: theme.colors.textMuted, fontFamily: theme.fonts.regular, fontSize: 12 },
+    bubble: {
+      width: '78%',
+      borderRadius: 22,
+      padding: 10,
+      gap: 8,
+    },
+    bubbleMine: {
+      backgroundColor: theme.colors.accentSoft,
+      borderBottomRightRadius: 6,
+    },
+    bubbleOther: {
+      backgroundColor: theme.colors.surface,
+      borderBottomLeftRadius: 6,
+    },
+    bubbleTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 2,
+    },
+    bubbleAuthor: {
+      color: theme.colors.accent,
+      fontFamily: theme.fonts.bold,
+      fontSize: 13,
+    },
     challengeTag: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
       backgroundColor: theme.colors.highlightSoft,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
       borderRadius: theme.radius.full,
     },
     challengeTagText: {
@@ -773,121 +696,58 @@ const createStyles = (theme: MiraTheme) =>
       fontSize: 11,
       fontFamily: theme.fonts.bold,
     },
-    momentPhoto: { width: '100%', aspectRatio: 4 / 5, borderRadius: 20 },
-    momentNote: { color: theme.colors.text, fontFamily: theme.fonts.regular, fontSize: 15, lineHeight: 22 },
+    bubblePhoto: {
+      width: '100%',
+      aspectRatio: 4 / 5,
+      borderRadius: 16,
+    },
+    bubbleNote: {
+      color: theme.colors.text,
+      fontFamily: theme.fonts.regular,
+      fontSize: 14,
+      lineHeight: 20,
+      paddingHorizontal: 2,
+    },
+    bubbleTime: {
+      color: theme.colors.textMuted,
+      fontFamily: theme.fonts.regular,
+      fontSize: 11,
+      alignSelf: 'flex-end',
+      paddingHorizontal: 2,
+    },
     audioBtn: {
       flexDirection: 'row',
       alignItems: 'center',
       alignSelf: 'flex-start',
-      gap: 8,
-      backgroundColor: theme.colors.accentSoft,
-      paddingHorizontal: 14,
-      paddingVertical: 9,
+      gap: 7,
+      backgroundColor: theme.colors.surfaceAlt,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
       borderRadius: theme.radius.full,
     },
-    audioBtnText: { color: theme.colors.accent, fontSize: 13, fontFamily: theme.fonts.bold },
+    audioBtnText: { color: theme.colors.accent, fontSize: 12, fontFamily: theme.fonts.bold },
     aiBox: {
       backgroundColor: theme.colors.surfaceAlt,
       borderRadius: theme.radius.md,
-      padding: 12,
-      gap: 6,
+      padding: 10,
+      gap: 5,
     },
     aiLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-    aiLabel: { color: theme.colors.secondary, fontSize: 12, fontFamily: theme.fonts.bold },
-    aiText: { color: theme.colors.text, fontSize: 13, fontFamily: theme.fonts.regular, lineHeight: 19 },
+    aiLabel: { color: theme.colors.secondary, fontSize: 11, fontFamily: theme.fonts.bold },
+    aiText: { color: theme.colors.text, fontSize: 12, fontFamily: theme.fonts.regular, lineHeight: 18 },
     aiTranscript: {
       color: theme.colors.textMuted,
-      fontSize: 13,
+      fontSize: 12,
       fontFamily: theme.fonts.regular,
       fontStyle: 'italic',
     },
-    tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
+    tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 2 },
     tag: {
       backgroundColor: theme.colors.secondarySoft,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
+      paddingHorizontal: 7,
+      paddingVertical: 2,
       borderRadius: theme.radius.full,
     },
     tagText: { color: theme.colors.secondary, fontSize: 11, fontFamily: theme.fonts.semibold },
-    aiPending: { color: theme.colors.textMuted, fontSize: 12, fontFamily: theme.fonts.regular },
-
-    // Visor a pantalla completa (fondo sólido oscuro + zoom)
-    lightboxBackdrop: {
-      flex: 1,
-      backgroundColor: theme.colors.lightboxBg,
-    },
-    lightboxSafe: {
-      flex: 1,
-      justifyContent: 'space-between',
-    },
-    lightboxTop: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-    },
-    lightboxActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    lightboxZoomBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      height: 38,
-      paddingHorizontal: 12,
-      borderRadius: 19,
-      backgroundColor: theme.colors.overlayMedium,
-    },
-    lightboxZoomText: {
-      color: theme.colors.onPhoto,
-      fontSize: 13,
-      fontFamily: theme.fonts.bold,
-    },
-    lightboxAuthor: {
-      color: theme.colors.onPhoto,
-      fontSize: 16,
-      fontFamily: theme.fonts.bold,
-    },
-    lightboxDate: {
-      color: theme.colors.onPhotoMuted,
-      fontSize: 12,
-      fontFamily: theme.fonts.regular,
-    },
-    lightboxClose: {
-      width: 38,
-      height: 38,
-      borderRadius: 19,
-      backgroundColor: theme.colors.overlayMedium,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    lightboxScroll: {
-      flex: 1,
-    },
-    lightboxScrollContent: {
-      flexGrow: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-      paddingHorizontal: 12,
-    },
-    lightboxFooter: {
-      paddingHorizontal: 20,
-      paddingVertical: 14,
-      alignItems: 'center',
-    },
-    lightboxNote: {
-      color: theme.colors.onPhoto,
-      fontSize: 15,
-      fontFamily: theme.fonts.medium,
-      textAlign: 'center',
-      lineHeight: 22,
-    },
-    lightboxHint: {
-      color: theme.colors.onPhotoMuted,
-      fontSize: 12,
-      fontFamily: theme.fonts.regular,
-    },
+    aiPending: { color: theme.colors.textMuted, fontSize: 11, fontFamily: theme.fonts.regular },
   });
